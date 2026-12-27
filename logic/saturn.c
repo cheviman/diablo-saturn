@@ -17,8 +17,13 @@
 #include <string.h>
 
 #include "../src/sci.h"
+#include "choices.h"
+#include "language.h"
 #include "platform.h"
 #ifdef LOGIC_PLAY
+#include "../game/bitmap.h"
+#include "../game/sound.h"
+#include "../game/still.h"
 #include "../game/title.h"
 #endif
 
@@ -57,6 +62,8 @@ SMPC_PERIPHERAL_NO_MULTITAP();
 #define STORE_SIZE		0x18000	/* the shareware's three take 43 KB */
 #define CART_SIZE		0x400000
 #define TITLE_ROOM		0x200000
+#define TITLE_MUSIC		7		/* DevilutionX's TMUSIC_INTRO */
+#define CLOCK_FIELDS		60		/* the wait for the first INTBACK, at the most */
 
 extern void *__real_malloc(size_t size);
 
@@ -193,65 +200,209 @@ platform_seed(void)
 	return seed;
 }
 
+/* The buttons a player may change, in PLATFORM_PAD_BUTTONS' order, and the ones that are always the same. */
+static const struct { uint16_t from, to; } _own[PLATFORM_PAD_BUTTONS] = {
+	{ PERIPHERAL_DIGITAL_A, PLATFORM_PAD_A }, { PERIPHERAL_DIGITAL_B, PLATFORM_PAD_B }, { PERIPHERAL_DIGITAL_C, PLATFORM_PAD_C },
+	{ PERIPHERAL_DIGITAL_X, PLATFORM_PAD_X }, { PERIPHERAL_DIGITAL_Y, PLATFORM_PAD_Y }, { PERIPHERAL_DIGITAL_Z, PLATFORM_PAD_Z },
+	{ PERIPHERAL_DIGITAL_L, PLATFORM_PAD_L }, { PERIPHERAL_DIGITAL_R, PLATFORM_PAD_R }
+}, _fixed[] = {
+	{ PERIPHERAL_DIGITAL_UP, PLATFORM_PAD_UP }, { PERIPHERAL_DIGITAL_DOWN, PLATFORM_PAD_DOWN },
+	{ PERIPHERAL_DIGITAL_LEFT, PLATFORM_PAD_LEFT }, { PERIPHERAL_DIGITAL_RIGHT, PLATFORM_PAD_RIGHT },
+	{ PERIPHERAL_DIGITAL_START, PLATFORM_PAD_START }
+};
+#define DIRECTIONS	(PLATFORM_PAD_UP | PLATFORM_PAD_DOWN | PLATFORM_PAD_LEFT | PLATFORM_PAD_RIGHT)
+
+static uint8_t _map[PLATFORM_PAD_BUTTONS] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+static bool _plain, _quiet;
+static bool _spanish;		/* the notices' */
+
+static uint32_t _buttons(uint32_t raw);
+
 #ifdef LOGIC_PLAY
-/* Its place is the last of the levels' pictures': none is there yet. */
+static void
+_title_loaded(void)
+{
+	sound_music(TITLE_MUSIC);
+}
+
+static bool
+_options_press(uint32_t raw)
+{
+	return options_press(_buttons(raw));
+}
+
+/* Its place is the last of the levels' pictures': none is there yet. The splash has been up until here, while the disc was read. */
 bool
 platform_title(bool kept)
 {
-	return (_pads != NULL) ? false : title_run(kept, platform_room_end() - TITLE_ROOM, TITLE_ROOM);
+	static const title_hooks_t hooks = { .loaded = _title_loaded, .tick = sound_tick, .open = options_open, .press = _options_press, .page = options_page,
+		.spanish = language_spanish };
+
+	still_leave();
+	if (_pads != NULL) {
+		return false;
+	}
+
+	const bool go_on = title_run(kept, platform_room_end() - TITLE_ROOM, TITLE_ROOM, &hooks);
+
+	sound_music(-1);
+	return go_on;
+}
+
+/* The console's own setting comes with the first INTBACK. */
+bool
+platform_spanish(void)
+{
+	for (uint32_t i = 0; (i < CLOCK_FIELDS) && (smpc_smem_get() == NULL); i++) {
+		bitmap_fields_wait(1);
+		smpc_peripheral_process();
+	}
+	return smpc_smem_language_get() == SMPC_SMEM_LANGUAGE_SPANISH;
+}
+
+/* tools/packstill.py makes a picture for each language. */
+static bool
+_notice_show(const char *name, uint8_t *room)
+{
+	char file[16];
+
+	(void)snprintf(file, sizeof(file), "%s.%s", name, _spanish ? "ES" : "EN");
+	return still_show(file, true, room);
+}
+
+/* The notices say A; START does too. */
+static bool
+_go_on_held(void)
+{
+	smpc_peripheral_digital_t pad;
+
+	still_step();
+	smpc_peripheral_process();
+	smpc_peripheral_digital_port(1, &pad);
+	return pad.connected && ((pad.pressed.raw & (PERIPHERAL_DIGITAL_A | PERIPHERAL_DIGITAL_START)) != 0);
+}
+
+void
+platform_notice(const char *name)
+{
+	still_leave();
+	_spanish = language_spanish();
+	if (!_notice_show(name, platform_room_end() - TITLE_ROOM)) {
+		return;
+	}
+	/* One that was down before says nothing. */
+	while (_go_on_held()) {
+	}
+	while (!_go_on_held()) {
+	}
+	still_leave();
 }
 #endif
 
 /* The BIOS's library takes 24 KB, only while it is used. A game that plays itself keeps nothing and begins from nothing. */
-#define SAVE_NAME		"DIABLO"
 
-const char *
-platform_save_write(const void *data, uint32_t size)
+/* A file has its date, and save_write() writes none until the clock has been read: at the start the first INTBACK may not have come yet. */
+static void
+_clock_wait(void)
+{
+#ifdef LOGIC_PLAY
+	for (uint32_t i = 0; (i < CLOCK_FIELDS) && (smpc_rtc_time_get()->year == 0); i++) {
+		bitmap_fields_wait(1);
+		smpc_peripheral_process();
+	}
+#endif
+}
+
+static platform_save_t
+_save_state(save_status_t status)
+{
+	switch (status) {
+	case SAVE_OK:
+		return PLATFORM_SAVE_OK;
+	case SAVE_NOT_FOUND:
+		return PLATFORM_SAVE_NONE;
+	case SAVE_TOO_SMALL:
+		return PLATFORM_SAVE_OTHER;
+	case SAVE_NO_SPACE:
+		return PLATFORM_SAVE_NO_ROOM;
+	case SAVE_UNFORMATTED:
+		return PLATFORM_SAVE_UNFORMATTED;
+	default:
+		return PLATFORM_SAVE_FAILED;
+	}
+}
+
+platform_save_t
+platform_save_write(const char *name, const char *comment, const void *data, uint32_t size)
 {
 	save_work_t * const work = (_pads == NULL) ? malloc(sizeof(save_work_t)) : NULL;
 
 	if (work == NULL) {
-		return "nowhere";
+		return PLATFORM_SAVE_NOWHERE;
 	}
 	save_init(work);
+	_clock_wait();
 
-	const save_status_t status = save_write(SAVE_DEVICE_INTERNAL, SAVE_NAME, "HERO", BUP_LANG_ENGLISH, data, size, true);
+	const save_status_t status = save_write(SAVE_DEVICE_INTERNAL, name, comment, BUP_LANG_ENGLISH, data, size, true);
 
 	save_end();
 	free(work);
-	return save_status_string(status);
+	printf("save: written, %s\n", save_status_string(status));
+	return _save_state(status);
 }
 
-bool
-platform_save_read(void *data, uint32_t size)
+platform_save_t
+platform_save_read(const char *name, void *data, uint32_t size)
 {
 	save_work_t * const work = (_pads == NULL) ? malloc(sizeof(save_work_t)) : NULL;
 	size_t bytes = 0;
 
 	if (work == NULL) {
-		return false;
+		return PLATFORM_SAVE_NOWHERE;
 	}
 	save_init(work);
 
-	const save_status_t status = save_read(SAVE_DEVICE_INTERNAL, SAVE_NAME, data, size, &bytes);
+	const save_status_t status = save_read(SAVE_DEVICE_INTERNAL, name, data, size, &bytes);
 
 	save_end();
 	free(work);
-	return (status == SAVE_OK) && (bytes == size);
+	printf("save: read, %s, %lu bytes\n", save_status_string(status), (unsigned long)bytes);
+	return ((status == SAVE_OK) && (bytes != size)) ? PLATFORM_SAVE_OTHER : _save_state(status);
+}
+
+void
+platform_pad_map(const uint8_t map[PLATFORM_PAD_BUTTONS])
+{
+	memcpy(_map, map, sizeof(_map));
+}
+
+void
+platform_pad_plain(bool plain)
+{
+	_plain = plain;
+	_quiet = true;
+}
+
+/* The pad's own buttons, as platform.h's. */
+static uint32_t
+_buttons(uint32_t raw)
+{
+	uint32_t held = 0;
+
+	for (uint32_t i = 0; i < PLATFORM_PAD_BUTTONS; i++) {
+		held |= ((raw & _own[i].from) != 0) ? _own[i].to : 0;
+	}
+	for (uint32_t i = 0; i < (sizeof(_fixed) / sizeof(*_fixed)); i++) {
+		held |= ((raw & _fixed[i].from) != 0) ? _fixed[i].to : 0;
+	}
+	return held;
 }
 
 uint32_t
 platform_pad(uint32_t tick)
 {
-	static const struct { uint16_t from, to; } buttons[] = {
-		{ PERIPHERAL_DIGITAL_UP, PLATFORM_PAD_UP }, { PERIPHERAL_DIGITAL_DOWN, PLATFORM_PAD_DOWN },
-		{ PERIPHERAL_DIGITAL_LEFT, PLATFORM_PAD_LEFT }, { PERIPHERAL_DIGITAL_RIGHT, PLATFORM_PAD_RIGHT },
-		{ PERIPHERAL_DIGITAL_A, PLATFORM_PAD_A }, { PERIPHERAL_DIGITAL_B, PLATFORM_PAD_B }, { PERIPHERAL_DIGITAL_C, PLATFORM_PAD_C },
-		{ PERIPHERAL_DIGITAL_X, PLATFORM_PAD_X }, { PERIPHERAL_DIGITAL_Y, PLATFORM_PAD_Y }, { PERIPHERAL_DIGITAL_Z, PLATFORM_PAD_Z },
-		{ PERIPHERAL_DIGITAL_L, PLATFORM_PAD_L }, { PERIPHERAL_DIGITAL_R, PLATFORM_PAD_R }, { PERIPHERAL_DIGITAL_START, PLATFORM_PAD_START }
-	};
+	static uint32_t silent;
 	smpc_peripheral_digital_t pad;
-	uint32_t held = 0;
 
 #ifdef LOGIC_PLAY
 	play_tick = tick;
@@ -270,10 +421,26 @@ platform_pad(uint32_t tick)
 	if (!pad.connected) {
 		return 0;
 	}
-	for (uint32_t i = 0; i < (sizeof(buttons) / sizeof(*buttons)); i++) {
-		held |= ((pad.pressed.raw & buttons[i].from) != 0) ? buttons[i].to : 0;
+
+	uint32_t held = _buttons(pad.pressed.raw);
+
+	/* The directions mean the same in both, and the hero walks on when the pause ends. */
+	if (_quiet) {
+		silent = held & ~DIRECTIONS;
+		_quiet = false;
 	}
-	return held;
+	silent &= held;
+	held &= ~silent;
+	if (_plain) {
+		return held;
+	}
+
+	uint32_t mapped = held & (DIRECTIONS | PLATFORM_PAD_START);
+
+	for (uint32_t i = 0; i < PLATFORM_PAD_BUTTONS; i++) {
+		mapped |= ((held & _own[i].to) != 0) ? _own[_map[i]].to : 0;
+	}
+	return mapped;
 }
 
 #ifdef LOGIC_PLAY
@@ -368,6 +535,18 @@ main(void)
 #endif
 	dram_cart_init();
 	_data = (const uint8_t *)((uintptr_t)dram_cart_area_get() & 0x1FFFFFFF);
+#ifdef LOGIC_PLAY
+	if (dram_cart_id_get() != DRAM_CART_ID_4MIB) {
+		printf("no 4 MB cartridge\n");
+		/* The texts' file isn't read here: only the language chosen, or the console's. */
+		_spanish = options_read();
+		(void)_notice_show("NOCART", NULL);
+		while (true) {
+			still_step();
+		}
+	}
+	(void)still_show("SPLASH.BIN", false, NULL);
+#endif
 	if ((dram_cart_id_get() != DRAM_CART_ID_4MIB) || (cdfs_path_find(DATA_NAME, &entry) != 0) ||
 	    (cd_block_sectors_read(entry.starting_fad, (void *)((uintptr_t)_data | 0x20000000), entry.size) != 0)) {
 		printf("no 4 MB cartridge, or no " DATA_NAME "\n");
@@ -391,6 +570,15 @@ main(void)
 		platform_stop();
 	}
 	_tables = platform_room();
+	/* In low work RAM: a level with many kinds of monsters fills the cartridge. */
+	if (cdfs_path_find("SPANISH.BIN", &entry) == 0) {
+		uint8_t * const texts = malloc((entry.size + 2047) & ~2047U);
+
+		if ((texts != NULL) && (cd_block_sectors_read(entry.starting_fad, (void *)((uintptr_t)texts | 0x20000000), entry.size) == 0)) {
+			cpu_cache_purge();
+			language_file(texts);
+		}
+	}
 	if (cdfs_path_find("PADS.BIN", &entry) == 0) {
 		uint32_t * const pads = malloc((entry.size + 2047) & ~2047U);
 

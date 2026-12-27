@@ -75,6 +75,17 @@
  		InitLighting();
 --- a/Source/towners.cpp
 +++ b/Source/towners.cpp
+@@ -99,8 +99,8 @@
+ void InitTownerInfo(Towner &towner, const TownerData &townerData, const TownerDataEntry &entry)
+ {
+ 	towner._ttype = townerData.type;
+-	towner.name = _(entry.name.c_str());
+-	towner.shortName = entry.shortName.empty() ? towner.name : _(entry.shortName.c_str());
++	towner.name = entry.name;
++	towner.shortName = entry.shortName.empty() ? entry.name : entry.shortName;
+ 	towner.position = entry.position;
+ 	towner.talk = townerData.talk;
+ 
 @@ -114,8 +114,11 @@
  void LoadTownerAnimations(Towner &towner, const char *path, int frames, int delay)
  {
@@ -98,6 +109,24 @@
  	towner._tAnimFrame = GenerateRnd(11);
  
  	const Point position = entry.position;
+@@ -205,7 +208,7 @@
+ 
+ 	if ((Quests[Q_BUTCHER]._qactive == QUEST_DONE || Quests[Q_BUTCHER]._qvar1 == 1) && towner._tAnimLen != 1) {
+ 		towner._tAnimLen = 1;
+-		towner.name = _("Slain Townsman");
++		towner.name = N_("Slain Townsman");
+ 	}
+ }
+ 
+@@ -840,7 +843,7 @@
+ std::string_view GetTownerFullName(_talker_id type)
+ {
+ 	if (const Towner *towner = GetTalkingTowner(type); towner != nullptr && !towner->name.empty())
+-		return towner->name;
++		return _(towner->name.data());
+ 	return GetTownerFullNameDefault(type);
+ }
+ 
 @@ -925,7 +928,6 @@
  		TownerLongNames.try_emplace(entry.type, entry.name);
  	}
@@ -106,6 +135,25 @@
  
  	// Entries must outlive the towners: Towner::name may point into them.
  	ActiveTownerEntries = ResolveTownerEntries(GetCurrentTownConfig());
+--- a/Source/control/control_infobox.cpp
++++ b/Source/control/control_infobox.cpp
+@@ -1,5 +1,5 @@
+-#include "control.hpp"
+-#include "control_panel.hpp"
++#include "control/control.hpp"
++#include "control/control_panel.hpp"
+ #include "controls/control_mode.hpp"
+ #include "engine/render/primitive_render.hpp"
+ #include "inv.h"
+@@ -426,7 +426,7 @@
+ 					PrintMonstHistory(monster.type().type);
+ 				}
+ 			} else if (pcursitem == -1) {
+-				InfoString = std::string_view(Towners[pcursmonst].name);
++				InfoString = _(Towners[pcursmonst].name.data());
+ 			}
+ 		}
+ 		if (PlayerUnderCursor != nullptr) {
 --- a/Source/loadsave.cpp
 +++ b/Source/loadsave.cpp
 @@ -46,6 +46,9 @@

@@ -54,7 +54,7 @@
 #define AGAIN_US		80000
 /* How often the drive is asked whether the music goes on. */
 #define MUSIC_CHECK_US		1000000
-#define MUSIC_LEVEL		6		/* EFSDL: 6 dB under full */
+#define MUSIC_LEVEL		6		/* EFSDL: 6 dB under full, until sound_music_level() */
 #define MUSIC_IDS		8
 
 /* For tests/sound/game.py: what is asked of the SCSP, said by the serial port as it is asked. */
@@ -188,6 +188,13 @@ _music_start(void)
 }
 
 void
+sound_music_level(unsigned level)
+{
+	(void)scsp_sound_cdda_level_set(SCSP_SOUND_CDDA_LEFT, (uint8_t)level, SCSP_SOUND_CDDA_PAN_LEFT);
+	(void)scsp_sound_cdda_level_set(SCSP_SOUND_CDDA_RIGHT, (uint8_t)level, SCSP_SOUND_CDDA_PAN_RIGHT);
+}
+
+void
 sound_start(void)
 {
 	uint8_t * const heap = malloc(CHUNK_SIZE);
@@ -219,8 +226,7 @@ sound_start(void)
 			break;
 		}
 	}
-	(void)scsp_sound_cdda_level_set(SCSP_SOUND_CDDA_LEFT, MUSIC_LEVEL, SCSP_SOUND_CDDA_PAN_LEFT);
-	(void)scsp_sound_cdda_level_set(SCSP_SOUND_CDDA_RIGHT, MUSIC_LEVEL, SCSP_SOUND_CDDA_PAN_RIGHT);
+	sound_music_level(MUSIC_LEVEL);
 
 	if ((heap == NULL) || !_head_read("SFX.BIN", &file, chunk, SFX_MAGIC)) {
 		printf("sound: no SFX.BIN\n");

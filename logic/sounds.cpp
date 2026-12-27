@@ -37,6 +37,7 @@
 #define sound_playing(effect)					((void)(effect), false)
 #define sound_tick()						((void)0)
 #define sound_start()						((void)0)
+#define sound_music_level(level)				((void)(level))
 #define SOUND_FOLDERS						10
 #endif
 
@@ -55,7 +56,7 @@ namespace {
 char Folders[SOUND_FOLDERS][24];
 unsigned FolderCount;
 /* How loud, in quarters of what DevilutionX gives a sound, 64 to a dB: its own default is 0. */
-constexpr int UserVolume = 0;
+int UserVolume = 0;
 
 SfxID RndSFX(SfxID psfx)
 {
@@ -205,6 +206,18 @@ int sound_get_or_set_sound_volume(int volume) { return 0; }
 int SoundGetOrSetAudioCuesVolume(int volume) { return 0; }
 void music_mute() { }
 void music_unmute() { }
+
+void SoundsVolumes(int music, int effects)
+{
+	/* The driver takes it at once; the voices that sound go on as they are. */
+	sound_music_level(static_cast<unsigned>(music));
+	UserVolume = effects == 0 ? -1600 : (effects - SoundsVolumeMost) * 64;
+}
+
+void SoundsTry()
+{
+	sound_play(static_cast<unsigned>(SfxID::ItemGold), UserVolume * 4, 0);
+}
 
 void SoundsStart()
 {

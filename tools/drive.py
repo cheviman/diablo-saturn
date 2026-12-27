@@ -5,9 +5,10 @@
 	              <from> and <to> are names of states in out/drive, or - for the power on and for none. The steps: r100 runs 100 frames,
 	              p:LA holds left and A (padrun.py's letters; p: lets go), t:A presses A for 8 frames and lets go for 8, k100 runs until the
 	              game's tick 100, f:file has the k steps after it press what the file's `pad` lines say (the PC's bot writes them), z
-	              turns the console off and on with its saved games, s:name takes the picture out/drive/name.png, w:name keeps a
+	              turns the console off and on with its saved games, m:full, m:blank and m:damage change its backup memory (backup.py), s:name takes the picture out/drive/name.png, w:name keeps a
 	              state and l:name goes back to it. What the disc says goes to <to>.txt (play.txt with
-	              none), out of the memory (logic/saturn.c's play_log). B is the build's folder (build-pad). The buttons with their frames go to <to>.pads, as
+	              none), out of the memory (logic/saturn.c's play_log). B is the build's folder (build-pad), CART the emulator's cartridge
+	              (ram-4m; none, ram-1m). The buttons with their frames go to <to>.pads, as
 	              padrun.py takes them.
 	Version:      0.1.0
 	Created:      26-12-2026
@@ -22,6 +23,8 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "../sonic2-saturn/saturn/tools/check"))
+sys.path.insert(0, os.path.join(HERE, "tools"))
+import backup
 import emulator
 
 NAMES = {"U": "up", "D": "down", "L": "left", "R": "right", "S": "start", "Q": "l", "W": "r", **{c: c.lower() for c in "ABCXYZ"}}
@@ -29,8 +32,10 @@ OUT = os.path.join(HERE, "out", "drive")
 # logic/platform.h's bits by these letters.
 WORDS = {"UP": "U", "DOWN": "D", "LEFT": "L", "RIGHT": "R", "START": "S", "L": "Q", "R": "W"}
 with open(os.path.join(HERE, "logic", "platform.h")) as header:
-	BITS = {WORDS.get(name, name): int(bit, 0) for name, bit in re.findall(r"#define PLATFORM_PAD_(\w+)\s+(\w+)", header.read())}
+	BITS = {WORDS.get(name, name): int(bit, 0) for name, bit in re.findall(r"#define PLATFORM_PAD_(\w+)\s+(\w+)", header.read())
+	    if WORDS.get(name, name) in NAMES}
 TAP = 8
+CART = os.environ.get("CART", "ram-4m")
 
 
 def place(name, kind):
@@ -65,7 +70,7 @@ def main():
 	start, stop, steps = sys.argv[1], sys.argv[2], sys.argv[3:]
 	os.makedirs(OUT, exist_ok=True)
 	emulator.room()
-	process = subprocess.Popen([emulator.EMULATOR, "--mcp", "--bios", emulator.BIOS, "--cart", "ram-4m"], stdin=subprocess.PIPE,
+	process = subprocess.Popen([emulator.EMULATOR, "--mcp", "--bios", emulator.BIOS, "--cart", CART], stdin=subprocess.PIPE,
 	    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", creationflags=subprocess.IDLE_PRIORITY_CLASS)
 	number = 0
 
@@ -87,7 +92,7 @@ def main():
 	frame, pads, script = 0, [], []
 
 	def power():
-		tool("load", disc=os.path.join(HERE, os.environ.get("B", "build-pad"), os.environ.get("DISC", "play") + ".cue"), cart="ram-4m")
+		tool("load", disc=os.path.join(HERE, os.environ.get("B", "build-pad"), os.environ.get("DISC", "play") + ".cue"), cart=CART)
 
 	power()
 	elf = symbols(os.path.join(HERE, os.environ.get("B", "build-pad"), os.environ.get("DISC", "play") + ".elf"))
@@ -177,6 +182,11 @@ def main():
 				    (line.split() for line in file if line.startswith("pad "))]
 		elif step == "z":
 			kept()
+		elif step[:2] == "m:":
+			memory = b"".join(read(0x180000 + at, 0x4000) for at in range(0, 0x10000, 0x4000))
+			for i, byte in enumerate(backup.made(memory[1::2], step[2:])):
+				if byte != memory[i * 2 + 1]:
+					tool("write_memory", address="%08X" % (0x180001 + i * 2), hex="%02x" % byte)
 		elif step[:2] == "p:":
 			hold(step[2:])
 		elif step[:2] == "t:":

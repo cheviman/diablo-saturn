@@ -39,7 +39,7 @@ main(void)
 	}
 
 	void * const cart = dram_cart_area_get();
-	const bool go_on = title_run(true, (uint8_t *)((uintptr_t)cart & 0x1FFFFFFF), ROOM_SIZE);
+	const bool go_on = title_run(true, (uint8_t *)((uintptr_t)cart & 0x1FFFFFFF), ROOM_SIZE, NULL);
 
 	printf("chosen: %s\nEND\n", go_on ? "continue" : "new game");
 	/* The second state: dark blue if CONTINUE was chosen, dark green if NEW GAME. */

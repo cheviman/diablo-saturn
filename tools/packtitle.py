@@ -9,7 +9,8 @@
 # The file, big-endian; every block is an LZ4 block (Janus's bcl_lz4_decompress() reads them):
 #   header       HEADER below: the places on the screen and how many of each there is
 #   sprites      SPRITES entries: place in the dots block, width (a multiple of 8, the VDP1's), height
-#   blocks       2 + FRAMES entries: place in the file, packed size, size: the picture, the sprites' dots, the logo's frames
+#   blocks       3 + FRAMES entries: place in the file, packed size, size: the picture, the sprites' dots, the options' letters, the logo's
+#                frames
 #   colours      256 of the picture, then 256 of the sprites, RGB555 as colour RAM mode 1 takes them
 #   the blocks
 # A logo frame is its two halves one after the other, each a VDP1 character of its own: one can be 504 dots wide at most
@@ -32,7 +33,7 @@ LOGO_FRAMES, LOGO_HEIGHT_SOURCE = 15, 216
 LOGO_Y = 116
 LOGO_LEFT = 280		# the left half's width
 # The lines' centres.
-CONTINUE_Y, NEW_GAME_Y, PRESS_Y, SHARE_Y = 355, 390, 370, 424
+MENU_Y, MENU_PITCH, SHARE_Y = 333, 31, 428
 FOCUS_GAP = 22		# between the widest line and a pentagram
 FOCUS_FRAMES, FOCUS_SIZE, FOCUS_WIDTH = 8, 42, 48
 
@@ -40,7 +41,18 @@ FOCUS_FRAMES, FOCUS_SIZE, FOCUS_WIDTH = 8, 42, 48
 ROOM = 0x200000
 FILE_MOST = 700 * 1024
 
-HEADER = struct.Struct(">4s14H")
+# The options' letters, as game/title.c has them: what it draws must fit in the logo's two places.
+SHADES = 32
+# ASCII's letters and Latin-1's; of these only the ones Spanish has keep their dots.
+GLYPHS = [chr(c) for c in range(32, 127)] + [chr(c) for c in range(0xA0, 0x100)]
+ACCENTS = "áéíóúüñÁÉÍÓÚÜÑ¿¡"
+# The menu, by language.
+MENUS = (("CONTINUE", "NEW GAME", "OPTIONS"), ("CONTINUAR", "NUEVA PARTIDA", "OPCIONES"))
+TEXT_WIDTH, TEXT_LINES = 440, 11
+# The menus' own gold and silver are too dark for small letters on a television: these are the game's, by the town's palette.
+LETTERS_PALETTE = "data/spawn/levels/towndata/town.pal"
+
+HEADER = struct.Struct(">4s16H")
 SPRITE = struct.Struct(">I2H")
 BLOCK = struct.Struct(">3I")
 
@@ -219,6 +231,29 @@ def character(rows, width, colours):
 	return bytes(out)
 
 
+def letters(colours):
+	"""The options' font: where each letter's columns begin, the two tables from shade to colour, and the dots."""
+	page = font("24-00")
+	glyphs = [page[ord(c)] if c < "\x7f" or c in ACCENTS else (0, []) for c in GLYPHS]
+	rows = max(len(glyph) for _, glyph in glyphs)
+	used = [y for y in range(rows) if any(dot is not None for _, glyph in glyphs if y < len(glyph) for dot in glyph[y])]
+	shades = sorted({dot for _, glyph in glyphs for row in glyph for dot in row if dot is not None})
+	assert len(shades) < SHADES, len(shades)
+	number = {None: 0, **{shade: i + 1 for i, shade in enumerate(shades)}}
+	with open(LETTERS_PALETTE, "rb") as f:
+		raw = f.read()
+	columns, dots = [0], bytearray()
+	for width, glyph in glyphs:
+		for y in range(used[0], used[-1] + 1):
+			dots += bytes(number[dot] for dot in (glyph[y] if y < len(glyph) else [None] * width))
+		columns.append(columns[-1] + width)
+	tables = b""
+	for name in ("white", "buttonface"):
+		table = translation(name)
+		tables += bytes([0] + [colours.place(tuple(raw[table[shade] * 3:table[shade] * 3 + 3])) for shade in shades]).ljust(SHADES, b"\0")
+	return struct.pack(">%dH" % (len(GLYPHS) + 1), *columns) + tables + dots, used[-1] + 1 - used[0]
+
+
 def build():
 	colours = Colours()
 
@@ -249,15 +284,15 @@ def build():
 	# The words, in the original's fonts and colours: gold for the menu (mainmenu.cpp's ColorUiGold), silver for SHAREWARE.
 	big, small = font("42-00"), font("24-00")
 	gold, silver = translation("goldui"), translation("grayui")
-	lines = [line(text, big, gold, picture_colours, 3) for text in ("CONTINUE", "NEW GAME", "PRESS START")]
-	lines.append(line("SHAREWARE", small, silver, picture_colours, 6))
+	lines = [line(text, big, gold, picture_colours, 3) for menu in MENUS for text in menu]
+	lines.insert(3, line("SHAREWARE", small, silver, picture_colours, 6))
 	sprites, small_dots = [], bytearray()
 	def sprite(rows, width):
 		sprites.append((len(small_dots), width, len(rows)))
 		small_dots.extend(character(rows, width, colours))
 		# A character's address is in units of 8 bytes (CMDSRCA).
 		small_dots.extend(bytes(-len(small_dots) % 8))
-	for rows in lines:
+	for rows in lines[:4]:
 		sprite(rows, (len(rows[0]) + 7) & ~7)
 
 	width, height, dots, focus_colours = pcx("focus42")
@@ -266,14 +301,17 @@ def build():
 	for f in range(FOCUS_FRAMES):
 		sprite([[None if dots[(f * FOCUS_SIZE + y) * width + x] == clear else focus_colours[dots[(f * FOCUS_SIZE + y) * width + x]]
 		    for x in range(width)] for y in range(FOCUS_SIZE)], FOCUS_WIDTH)
+	for rows in lines[4:]:
+		sprite(rows, (len(rows[0]) + 7) & ~7)
 
-	half = max(len(lines[0][0]), len(lines[1][0])) // 2
-	focus_left = SCREEN_WIDTH // 2 - half - FOCUS_GAP - FOCUS_WIDTH
-	focus_right = SCREEN_WIDTH // 2 + half + FOCUS_GAP
+	text, text_height = letters(colours)
+	halves = [max(len(rows[0]) for rows in menu) // 2 for menu in (lines[:3], lines[4:])]
+	focus = [SCREEN_WIDTH // 2 - half - FOCUS_GAP - FOCUS_WIDTH for half in halves] + [SCREEN_WIDTH // 2 + half + FOCUS_GAP for half in halves]
 	header = HEADER.pack(b"TTL1", (SCREEN_WIDTH - (x1 - x0)) // 2, LOGO_Y + y0, LOGO_LEFT, right_width, y1 - y0, PICTURE_HEIGHT, black,
-	    CONTINUE_Y, NEW_GAME_Y, PRESS_Y, SHARE_Y, focus_left, focus_right, len(sprites))
+	    MENU_Y, MENU_PITCH, SHARE_Y, *focus, len(sprites), text_height)
+	assert TEXT_LINES * TEXT_WIDTH * text_height <= 2 * len(logo[0])
 
-	plain = [picture, bytes(small_dots)] + logo
+	plain = [picture, bytes(small_dots), text] + logo
 	with ThreadPoolExecutor(16) as pool:
 		packed = list(pool.map(lz4, plain))
 	for one, data in zip(packed, plain):
@@ -295,17 +333,18 @@ def build():
 	with open(OUT, "wb") as f:
 		f.write(out)
 	print("%s: %d bytes; %d colours in the sprites; logo %d x %d, %d bytes a frame; picture %d packed, words %d, logo %d" % (OUT, len(out),
-	    len(colours.list), x1 - x0, y1 - y0, len(logo[0]), len(packed[0]), len(packed[1]), sum(map(len, packed[2:]))))
+	    len(colours.list), x1 - x0, y1 - y0, len(logo[0]), len(packed[0]), len(packed[1]), sum(map(len, packed[3:]))))
+	print("the options' letters: %d rows, %d bytes, %d packed" % (text_height, len(text), len(packed[2])))
 
 
 def place_check(data, plain):
 	"""game/title.c reads the file to the room's end and unpacks from the room's start: nothing unpacked may reach what is not read
-	yet. The picture and the words go to the start each, the logo's frames one after the other."""
+	yet. The picture and the words go to the start each, the options' letters to the heap, the logo's frames one after the other."""
 	load = ROOM - ((len(data) + 2047) & ~2047)
-	entries = HEADER.unpack_from(data)[-1]
+	entries = HEADER.unpack_from(data)[-2]
 	at = HEADER.size + entries * SPRITE.size
 	places = [BLOCK.unpack_from(data, at + i * BLOCK.size)[0] for i in range(len(plain))]
-	ends = [len(plain[0]), len(plain[1])] + [(i + 1) * len(plain[2]) for i in range(len(plain) - 2)]
+	ends = [len(plain[0]), len(plain[1]), 0] + [(i + 1) * len(plain[3]) for i in range(len(plain) - 3)]
 	for i, (place, end) in enumerate(zip(places, ends)):
 		assert end <= load + place, "block %d would be unpacked over itself: %d, %d" % (i, end, load + place)
 
@@ -314,13 +353,13 @@ def show():
 	"""TITLE.BIN back into pictures, by the header's places and the C's rules alone."""
 	with open(OUT, "rb") as f:
 		data = f.read()
-	(magic, logo_x, logo_y, left_width, right_width, logo_height, picture_height, black, continue_y, new_y, press_y, share_y, focus_left,
-	    focus_right, count) = HEADER.unpack_from(data)
+	(magic, logo_x, logo_y, left_width, right_width, logo_height, picture_height, black, menu_y, menu_pitch, share_y, english_left,
+	    spanish_left, english_right, spanish_right, count, text_height) = HEADER.unpack_from(data)
 	assert magic == b"TTL1"
 	at = HEADER.size
 	sprites = [SPRITE.unpack_from(data, at + i * SPRITE.size) for i in range(count)]
 	at += count * SPRITE.size
-	blocks = [BLOCK.unpack_from(data, at + i * BLOCK.size) for i in range(2 + LOGO_FRAMES)]
+	blocks = [BLOCK.unpack_from(data, at + i * BLOCK.size) for i in range(3 + LOGO_FRAMES)]
 	at += len(blocks) * BLOCK.size
 	palettes = struct.unpack_from(">512H", data, at)
 	def colour(value):
@@ -345,22 +384,56 @@ def show():
 		put_sprite(image, n, (SCREEN_WIDTH - sprites[n][1]) // 2, y - sprites[n][2] // 2)
 
 	os.makedirs("out/title", exist_ok=True)
-	for name, choice, frame, spin in (("continue", 0, 0, 0), ("newgame", 1, 5, 3), ("press", -1, 9, 0)):
+	for name, choice, frame, spin in (("continue", 0, 0, 0), ("newgame", 1, 5, 3), ("first", 1, 9, 0), ("continuar", 1, 2, 0)):
+		spanish = name == "continuar"
+		focus_left, focus_right = (spanish_left, spanish_right) if spanish else (english_left, english_right)
 		image = back.copy()
-		dots = parts[2 + frame]
+		dots = parts[3 + frame]
 		put(image, dots[:left_width * logo_height], left_width, logo_height, logo_x, logo_y)
 		put(image, dots[left_width * logo_height:], right_width, logo_height, logo_x + left_width, logo_y)
-		if choice < 0:
-			centred(image, 2, press_y)
-		else:
-			centred(image, 0, continue_y)
-			centred(image, 1, new_y)
-			y = (new_y if choice else continue_y) - FOCUS_SIZE // 2
-			put_sprite(image, 4 + spin, focus_left, y)
-			put_sprite(image, 4 + spin, focus_right, y)
+		first = 1 if name == "first" else 0
+		for line in range(first, 3):
+			y = menu_y + first * menu_pitch // 2 + (line - first) * menu_pitch
+			centred(image, line + (4 + FOCUS_FRAMES if spanish else 0), y)
+			if line == choice:
+				put_sprite(image, 4 + spin, focus_left, y - FOCUS_SIZE // 2)
+				put_sprite(image, 4 + spin, focus_right, y - FOCUS_SIZE // 2)
 		centred(image, 3, share_y)
 		image.save("out/title/%s.png" % name)
 		print("out/title/%s.png" % name)
+	# The options' first page, by game/title.c's numbers.
+	image = back.point(lambda value: max(0, value - 110))
+	columns = struct.unpack_from(">%dH" % (len(GLYPHS) + 1), parts[2])
+	tables = parts[2][2 * (len(GLYPHS) + 1):]
+	letter_dots = tables[2 * SHADES:]
+	def width_of(text):
+		return sum(columns[GLYPHS.index(c) + 1] - columns[GLYPHS.index(c)] + 1 for c in text)
+	def write(text, x, y, gold):
+		for c in text:
+			n = GLYPHS.index(c)
+			width = columns[n + 1] - columns[n]
+			place = columns[n] * text_height
+			put(image, bytes(tables[gold * SHADES + dot] for dot in letter_dots[place:place + width * text_height]), width, text_height, x, y - text_height // 2)
+			x += width + 1
+	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+	from packlang import OWN
+	rows = [("Button A", "Attack, talk"), ("Button B", "Use, pick up"), ("Button C", "Cast spell"), ("Button X", "Healing potion"), ("Button Y", "Mana potion"),
+	    ("Button Z", "Inventory"), ("Button L", "Stand ground"), ("Button R", "Character"), ("Original controls", None), ("Back", None)]
+	rows = [(OWN[label], value and OWN.get(value, value)) for label, value in rows]
+	y = (SCREEN_HEIGHT - 46 - 9 * 30) // 2
+	for i, (label, value) in enumerate([(OWN["Controls"], None)] + rows):
+		gold = i in (0, 3)
+		if value is None:
+			write(label, 100 + (TEXT_WIDTH - width_of(label)) // 2, y, gold)
+		else:
+			value = "< %s >" % value if gold else value
+			write(label, 100, y, gold)
+			write(value, 540 - width_of(value), y, gold)
+		if i == 3:
+			put_sprite(image, 4, 100 - 12 - FOCUS_WIDTH, y - FOCUS_SIZE // 2)
+			put_sprite(image, 4, 552, y - FOCUS_SIZE // 2)
+		y += 30 if i else 46
+	image.save("out/title/options.png")
 
 
 if __name__ == "__main__":

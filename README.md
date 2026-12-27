@@ -6,8 +6,8 @@ been seen running, and where, is in "The played game". The discs before it are m
 `logic` (the game's logic alone, `logic/`) and `game` (both), and `title` is the title screen by itself.
 
 DevilutionX's licence (Sustainable Use License 1.0) allows only free, non-commercial distribution. The game's data is never in
-each player brings their own `DIABDAT.MPQ` (here, the shareware's `spawn.mpq`). `LICENSE.md` is
-DevilutionX's, whose terms go with every copy; `patches/` is what is changed of its files. brings their own `DIABDAT.MPQ` (here, the shareware's `spawn.mpq`).
+the repository: each player brings their own `DIABDAT.MPQ` (here, the shareware's `spawn.mpq`). `LICENSE.md` is DevilutionX's, whose
+terms go with every copy; `patches/` is what is changed of its files.
 
 ## How the picture is made
 
@@ -97,6 +97,22 @@ The `play` disc (`logic/play.cpp`): title, town with its people and shops, level
 tracks, and the hero kept in the console's internal memory (1,568 bytes: the hero, the quests and the levels' seeds, on coming into the
 town and on the pause; a level begins anew after a load).
 
+- **The start** is the ChevimanPorts splash (`game/still.c`), on the screen while the disc is read, and then the title. Without the 4 MB
+  cartridge, with none or with the 1 MB one, the notice comes up instead, in the game's letters over its town, with the menus'
+  logo burning: it is read and unpacked through low work RAM alone. All of them are `tools/packstill.py`'s.
+- **The saved game's notices** are the same kind of screen, before the title and until A is pressed: no room in the backup memory, not
+  formatted, an error of its, or a saved game that can't be read (until then the game said nothing and began a new one). The file is made
+  at the first start, empty, so that a full memory is known before there is a hero to lose. The pause says whether the game was saved.
+- **The options** (`logic/choices.cpp`) are in the title's menu and in the pause: the language, the music's volume, the effects', and what each of the
+  eight buttons does, the pad's directions and START apart. They work as they are changed and are kept in a file of their own, one block,
+  when the page is closed. The logic gets the buttons already changed, so a recorded game plays the same whatever was chosen.
+- **English and Spanish** (`logic/language.cpp`): the console's own setting the first time, and then the one chosen in the options, which
+  changes everything at once. The Spanish is DevilutionX's (`Translations/es.po`) and this port's own words, put by `tools/packlang.py`
+  in a file of 68 KB that stays in low work RAM, the speeches packed. The voices are in English. A recorded game gives the same sums in
+  both: `tests/play/replay.sh` plays each one twice.
+
+The buttons as they are at first; the options change them:
+
 | Pad | |
 |---|---|
 | Cross | walks, moves in the windows |
@@ -121,21 +137,24 @@ town and on the pause; a level begins anew after a load).
 | Checked | On the PC | In the emulator |
 |---|---|---|
 | The logic over 6,000 ticks of a recorded game | the 60 sums the same after each change | level 1 as made gives the PC's sum |
-| Level 1 in the 4 MB cartridge | by arithmetic (`tools/room.py`) | loads, 147 KB of heap left |
+| Level 1 in the 4 MB cartridge | by arithmetic (`tools/room.py`) | loads, 88 KB of heap left with the Spanish texts in it |
 | Panel, inventory, character, spell book, shop, pause | looked at, 15 screens | by pad, looked at |
 | Wearing an item | by pad, looked at | by pad, looked at; the game stops 0.9 s for the hero's other pictures |
 | From the town by the cathedral to levels 1 and 2 and back, 1,500 ticks | 15 sums | the same 15; 146 to 150 frames in 5 s |
 | A fight on level 2 with some 10 monsters around, death, back to the town, 1,500 ticks | 15 sums | the same 15; 139 to 149 frames in 5 s |
 | Stairs, items on the floor, arrows, potions, "You have died" | - | looked at |
 | Title, saving, the console off and on, CONTINUE | the save loads back the same | the hero of before, in the town |
+| The start's notices: no cartridge, the memory full, not formatted, a damaged saved game | - | looked at; A goes on to the title |
+| The options: language, volumes and buttons, in the title and in the pause | by pad, looked at | the same after the console off and on; on level 1 C drinks the potion it was given |
+| In Spanish | the five recorded games, the same sums; every window and shop, a speech | title, notices, shop, windows and pause looked at. The shareware has no quests and nobody talks in it, so its speeches are seen on the PC alone |
 | Sound by itself (`tests/sound`, `notes/sound.md`) | - | 28 sounds, music, volume and sides against the originals |
 | Sound in that fight (`tests/sound/game.py`): 347 sounds asked for, of 25 kinds | - | 333 at the moment they were asked for (the control: 111); the other 14 each have another sound on top |
 
 - **The windows** are drawn into the VDP1's memory in one go: the inventory takes 215 ms, the character 141, the spell book 104, a shop
   34 to 80, and closing one some 16. The game waits meanwhile: the inventory costs it some 10 fields.
 - **A level loads** in some 15 s, most of it the CD's: 2.6 to 3.7 MB are read.
-- **A read of the disc stops the music**, which then starts again from its beginning: so it does when the hero takes another weapon in the
-  dungeon, whose pictures are another file (https://github.com/cheviman/saturn-fullset/issues/1092). Dying no longer reads.
+- **The music goes on after a read of the disc**: the hero's other weapon is another file, and the track plays again from where the read cut
+  it, after 0.6 s without music (`tests/sound/goes_on.py`, `notes/sound.md`). Dying no longer reads.
 
 Not done: splitting gold; items over monster level 16 have no picture of their own; one hero, no choice of class or name.
 
@@ -154,14 +173,15 @@ Not done: splitting gold; items over monster level 16 have no picture of their o
 ## Next
 
 0. The light's change cheaper (above), for the 60.
-1. The hero's pictures with another weapon without stopping the game (0.9 s), and the music going on after it (saturn-fullset#1092).
+1. The hero's pictures with another weapon without stopping the game (0.9 s).
 2. The hero through a wall in front isn't drawn.
 3. The `play` disc on the console, for the cartridge's and low work RAM's real cost.
 
 ## Steps
 
-Before all: `upstream/`, `data/`, `out/` and the discs aren't in the repository. The tools expect Janus and the emulator's checks of the
-other projects beside this folder (`D:/vs-cheviman`), whose paths are written in them.
+Before all: `upstream/`, `data/`, `out/` and the discs aren't in the repository. The tools expect the emulator's checks of the
+other projects beside this folder (`D:/vs-cheviman`), whose paths are written in them. Janus goes in `janus/`, which isn't in the
+repository either: saturn-fullset's main from 6b7ec5b2d on, installed there with a copy of its toolchain; `JANUS=<folder>` takes another one.
 
 	git clone https://github.com/diasurgical/devilutionx upstream/devilutionx
 	git -C upstream/devilutionx checkout 7215ce74272650e14a5250b7ab42360d8629c010
@@ -186,18 +206,23 @@ The played game, after the above:
 
 	py -3.14t tools/make_play.py && py -3.14t tools/make_ui.py
 	LEVEL=0 sh logic/ui-pc.sh	(in WSL: packui.py takes a picture that it makes)
+	py -3.14t tools/packlang.py	(says which texts have no Spanish)
 	py -3.14t -I tools/packtitle.py
+	py -3.14t -I tools/packstill.py
 	py -3.14t tools/packui.py
 	py -3.14t -I tools/packsound.py data/spawn.mpq upstream/devilutionx data/disc/sound
 	py -3.14t -I tools/packcut.py data/spawn data/disc
-	B=build-pad sh tools/disc.sh play_disc -DPLAY_UI=ON
+	B=build-pad sh tools/disc.sh play_disc -DPLAY_UI=ON -DLOGIC_HOT=-O2
 	mkdir -p out/pads && py -3.14t -I tools/pads.py tests/play/hunt.txt 1500 out/pads/PADS.BIN
-	B=build-play sh tools/disc.sh play_disc -DPLAY_UI=ON -DPLAY_LEVEL=2 -DPLAY_PADS=out/pads/PADS.BIN	(plays the fight by itself)
+	B=build-play sh tools/disc.sh play_disc -DPLAY_UI=ON -DLOGIC_HOT=-O2 -DPLAY_LEVEL=2 -DPLAY_PADS=out/pads/PADS.BIN	(plays the fight by itself)
+	py -3.14t -I tools/pads.py tests/play/wear2.txt 6000 out/pads/wear/PADS.BIN
+	B=build-music sh tools/disc.sh play_disc -DPLAY_UI=ON -DLOGIC_FAST=ON -DLOGIC_HOT=-O2 -DPLAY_SOUND_SAY=ON -DPLAY_PADS=out/pads/wear/PADS.BIN
+	B=build-music py -3.14 -u -I tests/sound/goes_on.py 7300	(the music across two changes of weapon; with numpy, which the 3.14t lacks)
 
 Its control, in WSL, and its runs in the emulator, whose text goes to the first:
 
 	wsl -e sh tests/play/replay.sh
-	sh tests/play/drive-pad.sh	(also drive-save.sh, drive-walk.sh, drive-hunt.sh)
+	sh tests/play/drive-pad.sh	(also drive-save.sh, drive-walk.sh, drive-hunt.sh, drive-start.sh, drive-options.sh, drive-changed.sh, drive-spanish.sh)
 
 The picture:
 

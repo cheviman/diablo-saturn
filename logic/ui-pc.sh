@@ -23,7 +23,7 @@ sources() {
 		else echo "upstream/devilutionx/Source/$name"; fi
 	done
 	# The played game's own files are pc.sh's, with the copies here and the test in place of nopicture.cpp.
-	for name in $(sed -n 's/^\tMAIN="\(.*\)"$/\1/p' logic/pc.sh) logic/assets.cpp logic/pc.cpp logic/language.cpp logic/stubs.cpp; do
+	for name in $(sed -n 's/^\tMAIN="\(.*\)"$/\1/p' logic/pc.sh) logic/assets.cpp logic/pc.cpp logic/language.cpp logic/inflate.cpp logic/stubs.cpp; do
 		case $name in logic/noscreen.cpp|logic/nopicture.cpp|logic/pcstats.cpp) ;; *) echo "$name" ;; esac
 	done
 	for name in "$OUT/gen/noscreen.cpp" "$OUT/gen/base.cpp" game/ui.cpp tests/ui/ui_pc.cpp; do echo "$name"; done

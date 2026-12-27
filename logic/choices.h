@@ -1,0 +1,48 @@
+/**
+ *    Name:         choices.h
+ *    Description:  What the player chooses for every game: the language, the volumes and what each button does (options.h is DevilutionX's own).
+ *                  The title (game/title.c) and the pause (game/ui.cpp) show the same pages, each in its way.
+ *    Version:      0.1.0
+ *    Created:      27-12-2026
+ *    Author:       Sebastian Toyos
+ */
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define OPTIONS_ROWS	10	/* a page's most */
+
+typedef struct options_row {
+	const char *label;
+	const char *value;	/* NULL: it is not one that is changed */
+} options_row_t;
+
+typedef struct options_page {
+	const char *heading;
+	uint32_t count, chosen;
+	options_row_t rows[OPTIONS_ROWS];
+} options_page_t;
+
+/* Only reads them, for what is shown before the game: true, it goes in Spanish. options_load() does it if nobody has. */
+bool options_read(void);
+/* Once, when the sound and the texts are there: the ones kept, or the first ones, and they are put to work. */
+void options_load(void);
+void options_open(void);
+/* The buttons that have just been pressed, platform.h's: up and down, left and right to change, A, C or START to choose, B to go back.
+ * What is changed works at once. False: it has been closed, and what changed is kept. */
+bool options_press(uint32_t pressed);
+/* As START in the pause, which closes it from anywhere. */
+void options_close(void);
+bool options_opened(void);
+const options_page_t *options_page(void);
+/* Whether the last ones that had to be kept weren't. */
+bool options_lost(void);
+
+#ifdef __cplusplus
+}
+#endif

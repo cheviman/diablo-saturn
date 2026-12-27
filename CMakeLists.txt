@@ -67,7 +67,7 @@ foreach(_name ${_play_patched})
 	list(APPEND _play_sources patched-play/${_name})
 endforeach()
 
-set(_logic_sources ${_logic_sources} logic/base.cpp logic/main.cpp logic/assets.cpp logic/language.cpp logic/stubs.cpp logic/saturn.c)
+set(_logic_sources ${_logic_sources} logic/base.cpp logic/main.cpp logic/assets.cpp logic/language.cpp logic/inflate.cpp logic/stubs.cpp logic/saturn.c)
 saturn_add_disc(logic
 	SOURCES ${_logic_sources} logic/nopicture.cpp
 	FILES data/disc/LOGIC.BIN
@@ -99,7 +99,7 @@ saturn_add_disc(game
 )
 logic_target(game)
 target_compile_definitions(game PRIVATE LOGIC_PICTURE)
-set_source_files_properties(game/view.c game/title.c game/art.c game/sound.c PROPERTIES COMPILE_OPTIONS "-O2;-Wall;-Wextra")
+set_source_files_properties(game/view.c game/title.c game/still.c game/bitmap.c game/art.c game/sound.c PROPERTIES COMPILE_OPTIONS "-O2;-Wall;-Wextra")
 set_source_files_properties(game/scene.cpp PROPERTIES COMPILE_OPTIONS "-O2")
 # Only what a tick spends its time in.
 set(LOGIC_HOT "" CACHE STRING "How the files a tick spends its time in are compiled, such as -O2; empty, as the rest")
@@ -122,10 +122,10 @@ foreach(_name ${_cold_names})
 endforeach()
 file(GLOB _play_sound CONFIGURE_DEPENDS data/disc/sound/*.SND data/disc/sound/SFX.BIN)
 saturn_add_disc(play
-	SOURCES ${_play_sources} logic/base.cpp logic/play.cpp logic/kept.cpp logic/sounds.cpp game/sound.c logic/pad.cpp logic/store.cpp logic/noscreen.cpp logic/assets.cpp logic/language.cpp
-		logic/stubs.cpp logic/saturn.c game/scene.cpp game/view.c game/art.c game/title.c ${_play_panels}
+	SOURCES ${_play_sources} logic/base.cpp logic/play.cpp logic/kept.cpp logic/choices.cpp logic/sounds.cpp game/sound.c logic/pad.cpp logic/store.cpp logic/noscreen.cpp logic/assets.cpp logic/language.cpp logic/inflate.cpp
+		logic/stubs.cpp logic/saturn.c game/scene.cpp game/view.c game/art.c game/title.c game/still.c game/bitmap.c ${_play_panels}
 	LIBRARIES layer2d bcl
-	FILES data/disc/LOGIC2.BIN data/disc/TABLES.BIN data/disc/TITLE.BIN data/disc/CUT0.BIN data/disc/CUT1.BIN data/disc/CUT2.BIN ${_play_panel_file} ${_play_art} ${_play_sound} ${PLAY_PADS}
+	FILES data/disc/LOGIC2.BIN data/disc/TABLES.BIN data/disc/SPLASH.BIN data/disc/NOCART.EN data/disc/NOROOM.EN data/disc/NOFORMAT.EN data/disc/NOSAVE.EN data/disc/NOREAD.EN data/disc/NOCART.ES data/disc/NOROOM.ES data/disc/NOFORMAT.ES data/disc/NOSAVE.ES data/disc/NOREAD.ES data/disc/SPANISH.BIN data/disc/FIRE.BIN data/disc/TITLE.BIN data/disc/CUT0.BIN data/disc/CUT1.BIN data/disc/CUT2.BIN ${_play_panel_file} ${_play_art} ${_play_sound} ${PLAY_PADS}
 	AUDIO_TRACKS data/disc/sound/tracks/TOWN.WAV data/disc/sound/tracks/DUNGEON.WAV data/disc/sound/tracks/INTRO.WAV
 	IP_TITLE "DIABLO"
 	IP_MASTER_STACK_ADDR 0x06100000
@@ -145,7 +145,7 @@ endif()
 # The title by itself
 # game/title.h's screen alone, with the data tools/packtitle.py makes (src/title_main.c).
 saturn_add_disc(title
-	SOURCES src/title_main.c game/title.c
+	SOURCES src/title_main.c game/title.c game/bitmap.c
 	LIBRARIES layer2d bcl
 	FILES data/disc/TITLE.BIN
 	IP_TITLE "DIABLO TITLE"

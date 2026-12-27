@@ -26,15 +26,29 @@ extern uint32_t platform_time_us(void);
 extern uint32_t platform_heap(void);
 /* The buttons held as tick `tick` begins, of the ones below. */
 extern uint32_t platform_pad(uint32_t tick);
+/* Which of the ones below, A to R by PLATFORM_PAD_BUTTONS' order, each of the pad's own is for the game; and whether they are the pad's own
+ * again, as a menu wants them. The one that is down when that changes says nothing until it is let go. */
+#define PLATFORM_PAD_BUTTONS	8	/* A, B, C, X, Y, Z, L, R */
+extern void platform_pad_map(const uint8_t map[PLATFORM_PAD_BUTTONS]);
+extern void platform_pad_plain(bool plain);
 /* A number that is another one each time the game is started. */
 extern uint32_t platform_seed(void);
 /* Memory between two levels, PLATFORM_SCRATCH bytes at the most: the last of the place where a level's pictures are. */
 extern uint8_t *platform_scratch(uint32_t size);
 /* Where the levels left behind are kept. */
 extern uint8_t *platform_store(uint32_t *size);
-/* The one saved game of this program. What became of the writing, in words; and whether there was one of that size. */
-extern const char *platform_save_write(const void *data, uint32_t size);
-extern bool platform_save_read(void *data, uint32_t size);
+/* This program's files in the console's memory, and what became of writing or reading one. NOWHERE: this game keeps nothing, as one that plays
+ * itself; OTHER: there is one of another size. */
+typedef enum platform_save {
+	PLATFORM_SAVE_OK, PLATFORM_SAVE_NOWHERE, PLATFORM_SAVE_NONE, PLATFORM_SAVE_OTHER, PLATFORM_SAVE_NO_ROOM, PLATFORM_SAVE_UNFORMATTED,
+	PLATFORM_SAVE_FAILED
+} platform_save_t;
+extern platform_save_t platform_save_write(const char *name, const char *comment, const void *data, uint32_t size);
+extern platform_save_t platform_save_read(const char *name, void *data, uint32_t size);
+/* Whether the console itself is set to Spanish. */
+extern bool platform_spanish(void);
+/* One of tools/packstill.py's notices by its name without the ending, in the language of now, before the title and until A is pressed. */
+extern void platform_notice(const char *name);
 /* The title, before anything is drawn, and whether the game that was kept goes on. A game that plays itself has none. */
 extern bool platform_title(bool kept);
 /* UI.BIN, there for the whole game: with DIABLO_UI only. */

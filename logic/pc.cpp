@@ -20,6 +20,7 @@
 #include <signal.h>
 #include <unistd.h>
 
+#include "language.h"
 #include "platform.h"
 
 #ifdef PLAY_LEVEL
@@ -37,26 +38,31 @@ void platform_tables_done() { tables.clear(); }
 uint32_t platform_seed() { return seed; }
 bool platform_title(bool kept) { return kept; }
 /* Only for whoever asks for it: a replay begins from its seed. */
-const char *platform_save_write(const void *data, uint32_t size)
+platform_save_t platform_save_write(const char *which, const char *, const void *data, uint32_t size)
 {
-	const char *const name = getenv("SAVE");
+	const char *const name = strcmp(which, "DIABLO") == 0 ? getenv("SAVE") : nullptr;
 	FILE *const file = name != nullptr ? fopen(name, "wb") : nullptr;
 	if (file == nullptr)
-		return "nowhere";
+		return PLATFORM_SAVE_NOWHERE;
 	fwrite(data, 1, size, file);
 	fclose(file);
-	return "OK";
+	return PLATFORM_SAVE_OK;
 }
-bool platform_save_read(void *data, uint32_t size)
+platform_save_t platform_save_read(const char *which, void *data, uint32_t size)
 {
-	const char *const name = getenv("LOAD");
+	const char *const name = strcmp(which, "DIABLO") == 0 ? getenv("LOAD") : nullptr;
 	FILE *const file = name != nullptr ? fopen(name, "rb") : nullptr;
 	if (file == nullptr)
-		return false;
+		return PLATFORM_SAVE_NOWHERE;
 	const bool whole = fread(data, 1, size, file) == size;
 	fclose(file);
-	return whole;
+	return whole ? PLATFORM_SAVE_OK : PLATFORM_SAVE_OTHER;
 }
+void platform_notice(const char *) { }
+bool platform_spanish() { return getenv("SPANISH") != nullptr; }
+/* A recorded game has the buttons as the logic got them. */
+void platform_pad_map(const uint8_t *) { }
+void platform_pad_plain(bool) { }
 uint8_t *platform_scratch(uint32_t size)
 {
 	scratch.resize(size);
@@ -120,6 +126,11 @@ int main(int count, char **argv)
 {
 	signal(SIGSEGV, crashed);
 	data = file_get(argv[1]);
+	/* SPANISH=<SPANISH.BIN>: the game is in Spanish. */
+	if (const char *const name = getenv("SPANISH")) {
+		static const std::vector<uint8_t> texts = file_get(name);
+		language_file(texts.data());
+	}
 	if (count > 4) {
 		tables = file_get(argv[2]);
 		ticks = static_cast<uint32_t>(std::atoi(argv[4]));

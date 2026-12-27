@@ -10,7 +10,7 @@ OUT=$HOME/diablo-logic${FAST:+-fast}
 MAIN="logic/main.cpp logic/nopicture.cpp"
 if [ -n "$PLAY" ]; then
 	OUT=$HOME/diablo-play
-	MAIN="logic/play.cpp logic/kept.cpp logic/sounds.cpp logic/bot.cpp logic/pad.cpp logic/store.cpp logic/noscreen.cpp logic/pcstats.cpp"
+	MAIN="logic/play.cpp logic/kept.cpp logic/choices.cpp logic/sounds.cpp logic/bot.cpp logic/pad.cpp logic/store.cpp logic/noscreen.cpp logic/pcstats.cpp"
 	MORE=-DPLAY_LEVEL=${LEVEL:-0}
 fi
 mkdir -p "$OUT"
@@ -25,7 +25,7 @@ sources() {
 		elif [ -n "$PLAY$FAST" ] && [ -e "patched/$name" ]; then echo "patched/$name"
 		else echo "upstream/devilutionx/Source/$name"; fi
 	done < logic/some.txt
-	for name in $MAIN logic/base.cpp logic/assets.cpp logic/pc.cpp logic/language.cpp logic/stubs.cpp; do echo "$name"; done
+	for name in $MAIN logic/base.cpp logic/assets.cpp logic/pc.cpp logic/language.cpp logic/inflate.cpp logic/stubs.cpp; do echo "$name"; done
 }
 sources | sort -u |
 	xargs -P 10 -I{} sh -c 'o=$OUT/$(echo {} | tr / _).o; [ "$o" -nt "{}" ] || nice g++ $FLAGS -c {} -o $o || echo "FAILED {}"' 2>&1 | grep -E "FAILED|error" | head -20

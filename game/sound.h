@@ -47,6 +47,8 @@ void sound_play(unsigned effect, int volume, int pan);
  * plays. */
 void sound_monster(unsigned folder_index, unsigned kind, unsigned variant, int volume, int pan);
 bool sound_playing(unsigned effect);
+/* The CD's at the SCSP, EFSDL: 0 silence, 7 full, 6 dB from one to the next. */
+void sound_music_level(unsigned level);
 /* DevilutionX's _music_id, or -1 to stop. The same track again goes on as it is. */
 void sound_music(int track);
 /* Around a read of the disc while the music plays, which takes the pickup from it: the track goes on from where it was. */

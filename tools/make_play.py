@@ -56,6 +56,15 @@ towners = once(towners, "	towner.ownedAnim = std::nullopt;\n	towner.ownedAnim = 
 towners = once(towners, "	NewTownerAnim(towner, (*CowSprites)[static_cast<size_t>(entry.direction)], 12, 3);\n", "	LoadTownerAnimations(towner, nullptr, 12, 3);\n")
 towners = once(towners, "	CowSprites.emplace(LoadCelSheet(\"towners\\\\animals\\\\cow\", 128));\n", "")
 
+# Their names were translated as the town is made, and the language can change in the pause: now they are where they are read.
+towners = once(towners, "	towner.name = _(entry.name.c_str());\n	towner.shortName = entry.shortName.empty() ? towner.name : _(entry.shortName.c_str());\n",
+	"	towner.name = entry.name;\n	towner.shortName = entry.shortName.empty() ? entry.name : entry.shortName;\n")
+towners = once(towners, "		towner.name = _(\"Slain Townsman\");\n", "		towner.name = N_(\"Slain Townsman\");\n")
+towners = once(towners, "		return towner->name;\n", "		return _(towner->name.data());\n")
+infobox = once(text_get(SOURCE + "control/control_infobox.cpp"), "InfoString = std::string_view(Towners[pcursmonst].name);", "InfoString = _(Towners[pcursmonst].name.data());")
+# The copy is in another folder.
+infobox = once(infobox, '#include "control.hpp"\n#include "control_panel.hpp"\n', '#include "control/control.hpp"\n#include "control/control_panel.hpp"\n')
+
 # A level's bytes go to platform.h's store as they are, and are made and read where the next level's pictures will be: 160 KB that the
 # heap doesn't have. Nobody else reads them, so they aren't enciphered.
 save = text_get(SOURCE + "loadsave.cpp")
@@ -100,4 +109,4 @@ last = pad.index("}\n\nvoid Movement(Player &player)")
 pad = pad[:first] + "	// The map goes with the hero: the only stick is the one that walks.\n" + pad[last:]
 pad = once(pad, "\nnamespace devilution {\n", "\n#include \"pad.h\"\n\nnamespace devilution {\n")
 
-files_write("patched-play", "play.patch", (("diablo.cpp", diablo), ("towners.cpp", towners), ("loadsave.cpp", save), ("controls/plrctrls.cpp", pad)))
+files_write("patched-play", "play.patch", (("diablo.cpp", diablo), ("towners.cpp", towners), ("control/control_infobox.cpp", infobox), ("loadsave.cpp", save), ("controls/plrctrls.cpp", pad)))

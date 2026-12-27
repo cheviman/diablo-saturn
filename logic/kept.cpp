@@ -25,7 +25,10 @@ namespace {
 
 /* Another form of the bytes is another number, and what was kept before isn't read. */
 constexpr uint32_t Magic = 0x44535631;
+/* A file with no game in it yet: it holds the room, so that the player knows at the start that there is none, and not with a hero to lose. */
+constexpr uint32_t MagicNone = 0x44535630;
 constexpr size_t QuestsMost = 24;
+constexpr const char *FileName = "DIABLO", *FileComment = "HERO";
 
 struct QuestKept {
 	uint8_t active, message, var1, var2;
@@ -54,12 +57,16 @@ uint32_t SumOf(const Kept &kept)
 
 Kept *Room() { return reinterpret_cast<Kept *>(std::malloc(sizeof(Kept))); }
 
+platform_save_t LastSave = PLATFORM_SAVE_NOWHERE;
+
+bool IsWhole(const Kept &kept, uint32_t magic) { return kept.magic == magic && kept.sum == SumOf(kept); }
+
 /* What was kept, whole, or nothing. */
 Kept *Read()
 {
 	Kept *const kept = Room();
 
-	if (kept != nullptr && platform_save_read(kept, sizeof(*kept)) && kept->magic == Magic && kept->sum == SumOf(*kept))
+	if (kept != nullptr && platform_save_read(FileName, kept, sizeof(*kept)) == PLATFORM_SAVE_OK && IsWhole(*kept, Magic))
 		return kept;
 	std::free(kept);
 	return nullptr;
@@ -86,16 +93,52 @@ void GameSave()
 	}
 	PackPlayer(kept->hero, *MyPlayer);
 	kept->sum = SumOf(*kept);
-	platform_say("save: %s\n", platform_save_write(kept, sizeof(*kept)));
+	LastSave = platform_save_write(FileName, FileComment, kept, sizeof(*kept));
+	platform_say("save: %d\n", static_cast<int>(LastSave));
 	std::free(kept);
+}
+
+const char *GameSaveSaid()
+{
+	switch (LastSave) {
+	case PLATFORM_SAVE_OK: return "Game saved";
+	case PLATFORM_SAVE_NOWHERE: return nullptr;
+	case PLATFORM_SAVE_NO_ROOM: return "Not saved: the memory is full";
+	case PLATFORM_SAVE_UNFORMATTED: return "Not saved: the memory is not formatted";
+	default: return "Not saved: the memory gave an error";
+	}
 }
 
 bool GameThere()
 {
-	Kept *const kept = Read();
+	Kept *const kept = Room();
+	if (kept == nullptr)
+		return false;
 
+	platform_save_t state = platform_save_read(FileName, kept, sizeof(*kept));
+	bool there = false;
+	if (state == PLATFORM_SAVE_OK) {
+		there = IsWhole(*kept, Magic);
+		if (!there && !IsWhole(*kept, MagicNone))
+			state = PLATFORM_SAVE_OTHER;
+	} else if (state == PLATFORM_SAVE_NONE) {
+		std::memset(static_cast<void *>(kept), 0, sizeof(*kept));
+		kept->magic = MagicNone;
+		kept->sum = SumOf(*kept);
+		state = platform_save_write(FileName, FileComment, kept, sizeof(*kept));
+	}
 	std::free(kept);
-	return kept != nullptr;
+
+	platform_say("the game kept: %d, %s\n", static_cast<int>(state), there ? "there" : "none");
+	switch (state) {
+	case PLATFORM_SAVE_OK:
+	case PLATFORM_SAVE_NOWHERE: break;
+	case PLATFORM_SAVE_OTHER: platform_notice("NOREAD"); break;
+	case PLATFORM_SAVE_NO_ROOM: platform_notice("NOROOM"); break;
+	case PLATFORM_SAVE_UNFORMATTED: platform_notice("NOFORMAT"); break;
+	default: platform_notice("NOSAVE"); break;
+	}
+	return there;
 }
 
 bool GameLoad()

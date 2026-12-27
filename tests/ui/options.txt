@@ -1,0 +1,8 @@
+11 shot 1
+23 shot 2
+30 shot 3
+41 shot 4
+63 shot 5
+85 shot 6
+93 shot 7
+106 shot 8

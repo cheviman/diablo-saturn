@@ -36,6 +36,13 @@ A build with the interface needs `-DDIABLO_UI -Igame`, the sources of `logic/ui-
 Pictures: run `ui_pc` with `UI_BLOCK`, `UI_PAL`, `UI_SHOTS`, `UI_SCRIPT=tests/ui/shots.txt` and a text of `seed 1` and
 `pad 0 0000` (which keeps the bot away), then `py -3.14t tests/ui/png.py <folder>`.
 
+The pause and its options: the same with `UI_SCRIPT=tests/ui/options.txt`, `tests/ui/options-pad.txt` and 130 ticks; the language is changed
+in it, after the second picture.
+
+In Spanish: the same with `SPANISH=data/disc/SPANISH.BIN`, which is also what the console's setting is then. What is painted in the original's
+art is only the words of the panel's six buttons: UI.BIN has them twice, the Spanish ones made as DevilutionX makes its own, and `game/ui.cpp`
+copies the language's into the panel. The character's words are written over its boxes as the window is drawn.
+
 ## Missing
 
 - The gold splitting box (`DrawGoldSplit`).

@@ -1,7 +1,8 @@
 # Name:         packui.py
 # Description:  Makes data/disc/UI.BIN, what game/ui.cpp draws with, in the block logic/assets.cpp reads (packlogic.py's): py
 #               tools/packui.py, from the project's folder, after sh logic/ui-pc.sh in WSL (the character panel's background is made by
-#               the original's own code there). English only.
+#               the original's own code there). In both languages: the panel's buttons are painted once for each, and the
+#               rest of the words are written by the game, with the accents in the fonts.
 # Version:      0.1.0
 # Created:      26-12-2026
 # Author:       Sebastian Toyos
@@ -34,11 +35,16 @@ def read(path):
 PALETTES = [read("data/spawn/levels/" + name) for name in ["l1data/l1.pal", "towndata/town.pal"] + ["l1data/l1_%d.pal" % i for i in range(1, 6)]]
 BLACK = min(range(1, 256), key=lambda i: max(sum(p[i * 3:i * 3 + 3]) for p in PALETTES))
 
+# Beyond ASCII, the letters that Translations/es.po has (tools/packlang.py checks it).
+ACCENTS = "áéíóúüñÁÉÍÓÚÜÑ¿¡ä©"
+
 # In a sprite of 8 bits 254 isn't a colour but the VDP2's shadow code (ST-058-R2 section 14.1): what is behind shows. DARK is the
 # nearest one in every palette that none of the windows' art uses (counted: 111, at most 10 of 255 away), so that the code that works by
 # index (the slots' colours, the fonts' tables) still knows it from the others.
 SHADOW = 254
 DARK = 111
+# The row of a button where its letters begin, by the painted ones.
+BUTTON_TEXT = 0
 
 def solid(data):
 	return bytes(DARK if v == SHADOW else v or BLACK for v in data)
@@ -139,12 +145,12 @@ def clx_black(data):
 	return bytes(out)
 
 def font(name, used=None):
-	"""A font's page 00. Only the glyphs in `used` (printable ASCII if None) keep their dots; a blank one keeps its width."""
+	"""A font's page 00. Only the glyphs in `used` (printable ASCII and ACCENTS if None) keep their dots; a blank one keeps its width."""
 	data = clx_black(read(OWN + "fonts/" + name + ".clx"))
 	count = struct.unpack_from("<I", data)[0]
 	places = struct.unpack_from("<%dI" % (count + 1), data, 4)
 	if used is None:
-		used = "".join(map(chr, range(32, 127)))
+		used = "".join(map(chr, range(32, 127))) + ACCENTS
 	glyphs = []
 	for i in range(count):
 		glyph = data[places[i]:places[i + 1]]
@@ -314,6 +320,66 @@ def character_background():
 	assert len(picture) == 320 * 352
 	return picture
 
+def buttons(panel):
+	"""The panel's six buttons, by language: how many, their width and height, each one's place on the panel, and their dots. The
+	Spanish ones are made as the original's LoadMainPanel makes its own: an empty button, clean where the word goes, and the word."""
+	import packtitle
+	width, height = 63, 19
+	places = [(9, 9), (9, 35), (9, 75), (9, 101), (560, 9), (560, 35)]
+	words, frames = ("personaje", "misiones", "mapa", "menú", "inv", "hechizos"), (0, 1, 1, 0, 1, 0)
+	places = [(x + 4, y + 17) for x, y in places]
+	head = bytes((len(places), width, height, 0)) + b"".join(struct.pack(">2H", *place) for place in places)
+	english = b"".join(bytes(dot for row in panel[1][y:y + height] for dot in row[x:x + width]) for x, y in places)
+	letters = packtitle.font("12-00")
+	empty, clean = (clx_dots(clx_black(read(OWN + "data/%s.clx" % name))) for name in ("panel8buc", "dirtybuc"))
+	colours = [read(OWN + "fonts/%s.trn" % name) for name in ("black", "buttonface")]
+	spanish = b""
+	for word, frame in zip(words, frames):
+		rows = [list(row) for row in empty[frame]]
+		def long(spacing):
+			return sum(letters[ord(c)][0] + spacing for c in word) - spacing
+		spacing = 2 if long(2) <= 38 else 1
+		while long(spacing) > width - 4:
+			spacing -= 1
+		left = (width - long(spacing)) // 2
+		for y, row in enumerate(clean[frame]):
+			for x in range(long(spacing)):
+				if row[x] is not None:
+					rows[7 + y][left + x] = row[x]
+		for table, down in zip(colours, (1, 0)):
+			x = left
+			for c in word:
+				glyph_width, glyph = letters[ord(c)]
+				for y, row in enumerate(glyph):
+					for column, dot in enumerate(row):
+						if dot is not None and 0 <= y + BUTTON_TEXT + down < height:
+							rows[y + BUTTON_TEXT + down][x + column] = solid([table[dot]])[0]
+				x += glyph_width + spacing
+		spanish += bytes(dot for row in rows for dot in row)
+	return {"buttons/en": head + english, "buttons/es": head + spanish}
+
+def clx_dots(data):
+	"""A CLX list's frames as rows from the top, None where nothing is."""
+	count = struct.unpack_from("<I", data)[0]
+	places = struct.unpack_from("<%dI" % (count + 1), data, 4)
+	frames = []
+	for i in range(count):
+		at, width, _ = struct.unpack_from("<3H", data, places[i])
+		at, end, out = places[i] + at, places[i + 1], []
+		while at < end:
+			control = data[at]
+			at += 1
+			if control < 0x80:
+				out += [None] * control
+			elif control < 0xBF:
+				out += [data[at]] * (0xBF - control)
+				at += 1
+			else:
+				out += data[at:at + 256 - control]
+				at += 256 - control
+		frames.append([out[y:y + width] for y in range(0, len(out), width)][::-1])
+	return frames
+
 def panel_dots(name):
 	frame = cel_frames(name, 320)[0]
 	assert len(frame[1]) == 352
@@ -353,9 +419,11 @@ def main():
 		"data/textbox2.clx": cel("data/textbox2", 271),
 		"items/duricons.clx": cel("items/duricons", 32),
 		"fonts/12-00.clx": font("12-00"),
+		"fonts/24-00.clx": font("24-00"),
 		"fonts/30-00.clx": font("30-00"),
 		# 42 is only the death's and the pause's words.
-		"fonts/42-00.clx": font("42-00", "You have diedPause?"),
+		"fonts/42-00.clx": font("42-00", "You have diedHas muertoPausea?"),
+		**buttons(panel),
 		"plrgfx/infra.trn": bytes([0]) + solid(infra(read("data/spawn/plrgfx/infra.trn")))[1:],
 	}
 	files.update(trns())

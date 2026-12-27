@@ -52,6 +52,7 @@
 #include "../game/ui.h"
 #endif
 #include "kept.h"
+#include "choices.h"
 #include "sounds.h"
 #include "store.h"
 
@@ -214,6 +215,29 @@ bool WindowToggle()
 	return true;
 }
 
+/* The pause: START goes on with the game from anywhere, its own buttons whatever the player has chosen for the game's. */
+void PauseActions()
+{
+	bool over = (PadPressed & PLATFORM_PAD_START) != 0;
+
+	if (over) {
+		options_close();
+	} else if (options_opened()) {
+		options_press(PadPressed);
+	} else if ((PadPressed & (PLATFORM_PAD_UP | PLATFORM_PAD_DOWN)) != 0) {
+		PauseChoice = PauseChoice == PauseContinue ? PauseOptions : PauseContinue;
+	} else if ((PadPressed & (PLATFORM_PAD_A | PLATFORM_PAD_C)) != 0) {
+		if (PauseChoice == PauseOptions)
+			options_open();
+		else
+			over = true;
+	}
+	if (over) {
+		PauseMode = 0;
+		platform_pad_plain(false);
+	}
+}
+
 /* InitPadmapActions (diablo.cpp), by the Saturn's buttons. */
 void Actions()
 {
@@ -223,13 +247,17 @@ void Actions()
 			NetSendCmd(true, CMD_RETOWN);
 		return;
 	}
-	if ((PadPressed & PLATFORM_PAD_START) != 0) {
-		PauseMode = PauseMode == 0 ? 2 : 0;
-		if (PauseMode != 0)
-			GameSave();
-	}
-	if (PauseMode != 0)
+	if (PauseMode != 0) {
+		PauseActions();
 		return;
+	}
+	if ((PadPressed & PLATFORM_PAD_START) != 0) {
+		PauseMode = 2;
+		PauseChoice = PauseContinue;
+		platform_pad_plain(true);
+		GameSave();
+		return;
+	}
 	if (qtextflag) {
 		if ((PadPressed & (PLATFORM_PAD_A | PLATFORM_PAD_B | PLATFORM_PAD_C)) != 0) {
 			qtextflag = false;
@@ -273,8 +301,11 @@ void Actions()
 void Tick()
 {
 	Actions();
-	if (PauseMode != 0)
+	if (PauseMode != 0) {
+		/* The effect that is tried in the options, and the music. */
+		sound_update();
 		return;
+	}
 #ifdef DIABLO_UI
 	/* The original's drawing closes it. */
 	if (ui_qtext_done())
@@ -308,6 +339,8 @@ void Tick()
 
 } // namespace
 
+pause_choice PauseChoice;
+
 uint32_t SeedNext()
 {
 	return Seeds.next();
@@ -332,7 +365,10 @@ void logic_run()
 #endif
 	SoundsStart();
 
-	const bool goOn = platform_title(GameThere());
+	/* The saved game's notices are in the language chosen. */
+	options_load();
+	const bool there = GameThere();
+	const bool goOn = platform_title(there);
 	const uint32_t seed = platform_seed();
 	platform_say("seed %08lx, heap %lu\n", static_cast<unsigned long>(seed), static_cast<unsigned long>(platform_heap()));
 	GameNew(seed, goOn);

@@ -392,7 +392,16 @@
  #include "panels/ui_panels.hpp"
  #include "player.h"
  #include "tables/playerdat.hpp"
-@@ -322,4 +325,54 @@
+@@ -125,7 +128,7 @@
+ 
+ PanelEntry panelEntries[] = {
+ 	{ "", { 9, 14 }, 150, 0,
+-	    []() { return StyledText { UiFlags::ColorWhite, InspectPlayer->_pName }; } },
++	    []() { return StyledText { UiFlags::ColorWhite, std::string(_(InspectPlayer->_pName)) }; } },
+ 	{ "", { 161, 14 }, 149, 0,
+ 	    []() { return StyledText { UiFlags::ColorWhite, std::string(InspectPlayer->getClassName()) }; } },
+ 
+@@ -322,4 +325,59 @@
  	DrawStatButtons(out);
  }
  
@@ -408,18 +417,10 @@
 +		OwnedClxSpriteList boxMiddle = LoadClx("data\\boxmiddle.clx");
 +		OwnedClxSpriteList boxRight = LoadClx("data\\boxrightend.clx");
 +
-+		const bool isSmallFontTall = IsSmallFontTall();
-+		const int attributeHeadersY = isSmallFontTall ? 112 : 114;
-+		for (const unsigned i : AttributeHeaderEntryIndices) {
-+			panelEntries[i].position.y = attributeHeadersY;
-+		}
-+		panelEntries[GoldHeaderEntryIndex].position.y = isSmallFontTall ? 105 : 106;
-+
 +		for (auto &entry : panelEntries) {
 +			if (entry.statDisplayFunc) {
 +				DrawPanelField(out, entry.position, entry.length, boxLeft[0], boxMiddle[0], boxRight[0]);
 +			}
-+			DrawShadowString(out, entry);
 +		}
 +	}
 +
@@ -428,6 +429,19 @@
 +void ui_char_background()
 +{
 +	Panel = LoadClx("data\\dot.clx");
++	const bool isSmallFontTall = IsSmallFontTall();
++	const int attributeHeadersY = isSmallFontTall ? 112 : 114;
++	for (const unsigned i : AttributeHeaderEntryIndices) {
++		panelEntries[i].position.y = attributeHeadersY;
++	}
++	panelEntries[GoldHeaderEntryIndex].position.y = isSmallFontTall ? 105 : 106;
++
++}
++
++void ui_char_words(const Surface &out)
++{
++	for (const auto &entry : panelEntries)
++		DrawShadowString(out, entry);
 +}
 +
 +uint32_t ui_char_signature()

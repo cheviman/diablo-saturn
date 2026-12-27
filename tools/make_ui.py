@@ -144,10 +144,15 @@ put("diablo_msg.cpp", text)
 
 # The character panel's background is made on the PC by tools/packui.py, with the original's own code.
 text = include(text_get(SOURCE + "panels/charpanel.cpp"), '#include "engine/render/text_render.hpp"\n')
+text = once(text, "UiFlags::ColorWhite, InspectPlayer->_pName }", "UiFlags::ColorWhite, std::string(_(InspectPlayer->_pName)) }")
 start = text.index("std::expected<void, std::string> LoadCharPanel()\n{\n")
 body = text[text.index("{\n", start) + 2:text.index("\n}\n", start) + 1]
 body = once(body, "	const OwnedSurface out((*background)[0].width(), (*background)[0].height());\n", "")
 body = once(body, "	Panel = SurfaceToClx(out);\n	return {};\n", "")
+# The boxes are painted, and their words are written over them in the language of now.
+body = once(body, "			DrawShadowString(out, entry);\n", "")
+places = body[body.index("		const bool isSmallFontTall"):body.index("		for (auto &entry : panelEntries)")]
+body = once(body, places, "")
 body = body.replace("ASSIGN_OR_RETURN(OptionalOwnedClxSpriteList background, LoadClxWithStatus(\"data\\\\charbg.clx\"));", "OptionalOwnedClxSpriteList background = LoadClx(\"data\\\\charbg.clx\");")
 for name in ("boxLeft", "boxMiddle", "boxRight"):
 	end = {"boxLeft": "boxleftend", "boxMiddle": "boxmiddle", "boxRight": "boxrightend"}[name]
@@ -159,6 +164,12 @@ text = before_end(text, """void ui_char_bake(const Surface &out)
 void ui_char_background()
 {
 	Panel = LoadClx("data\\\\dot.clx");
+""" + places.replace("\n\t\t", "\n\t").replace("\t\t", "\t", 1) + """}
+
+void ui_char_words(const Surface &out)
+{
+	for (const auto &entry : panelEntries)
+		DrawShadowString(out, entry);
 }
 
 uint32_t ui_char_signature()

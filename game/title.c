@@ -1,15 +1,18 @@
 /**
  *    Name:         title.c
- *    Description:  title.h's work. The picture is a bit map of 1024 x 512 in 256 colours on NBG0. The logo, the words and the
+ *    Description:  title.h's work. The picture is bitmap.h's bit map. The logo, the words and the
  *                  pentagrams are VDP1 sprites over it, so that the logo's frames change between fields and never tear: its 15
  *                  frames are unpacked into the cartridge at the start, and each is copied by the SCU's DMA into the one of two
  *                  places in the VDP1's memory that no list is drawing from. In double-density interlace the VDP1 draws its list
  *                  again every field (vdp1.h, vdp1_sync_draw_wait()). The data is tools/packtitle.py's TITLE.BIN.
+ *                  The options are lines of text, a sprite each, over the picture made dark by the VDP2's colour offset; they
+ *                  take the logo's two places, which isn't seen meanwhile.
  *    Version:      0.1.0
  *    Created:      26-12-2026
  *    Author:       Sebastian Toyos
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <janus.h>
@@ -17,42 +20,48 @@
 #include <cd-block.h>
 #include <fade.h>
 #include <fs/cd/cdfs.h>
-#include <plane_banks.h>
 
+#include "bitmap.h"
 #include "title.h"
 
 #define UNCACHED		0x20000000UL
 
-#define SCREEN_WIDTH		640
-#define SCREEN_HEIGHT		448
-#define BITMAP_PITCH		1024
-/* What the bit map holds of the screen. Its last rows are never written: the back screen's colour is the last word of the VDP2's
- * memory (game/view.c's BACK_VRAM and src/title_main.c's), and it has to outlive this. */
-#define BITMAP_BYTES		(BITMAP_PITCH * SCREEN_HEIGHT)
-
 #define ROOM_LEAST		0x200000	/* what tools/packtitle.py checks the in-place unpacking against */
 #define LOGO_FRAMES		15
 #define FOCUS_FRAMES		8
-#define SPRITES			(4 + FOCUS_FRAMES)
+#define SPRITES			(4 + FOCUS_FRAMES + 3)
+/* The menu's lines, in its order. */
 #define SPRITE_CONTINUE		0
 #define SPRITE_NEW_GAME		1
-#define SPRITE_PRESS		2
+#define SPRITE_OPTIONS		2
 #define SPRITE_SHARE		3
 #define SPRITE_FOCUS		4
+#define SPRITE_SPANISH		(SPRITE_FOCUS + FOCUS_FRAMES)	/* the menu's three again */
 #define FOCUS_HEIGHT		42
 #define BLOCK_PICTURE		0
 #define BLOCK_DOTS		1
-#define BLOCK_LOGO		2
+#define BLOCK_FONT		2
+#define BLOCK_LOGO		3
 #define BLOCKS			(BLOCK_LOGO + LOGO_FRAMES)
 
-#define SPRITE_PALETTE		256	/* the sprites' colours in colour RAM, after the picture's */
-#define COMMANDS		16
 /* Fields: the original's logo moves every 60 ms (DiabloUI's UiImageAnimatedClx), 4 fields are 67. */
 #define LOGO_FIELDS		4
 #define FADE_IN_FIELDS		32
 #define FADE_OUT_FIELDS		20
-#define BLINK_FIELDS		64	/* PRESS START's period, shown three quarters of it */
-#define BLINK_SHOWN		48
+
+/* The options' lines: tools/packtitle.py checks that they fit in the logo's places. */
+#define TEXT_WIDTH		440
+#define TEXT_PITCH		30
+#define TEXT_HEADING		46	/* from the heading's middle to the first line's */
+#define TEXT_SPACING		1	/* dots between two letters */
+#define TEXT_FOCUS_GAP		12
+#define TEXT_LINES		(1 + OPTIONS_ROWS)
+#define GLYPH_FIRST		' '
+#define GLYPHS_ASCII		95
+#define GLYPHS			(GLYPHS_ASCII + 96)	/* and U+00A0 to U+00FF */
+#define SHADES			32
+/* What the picture is darkened by under the options, of 255. */
+#define DIM			(-110)
 
 #define BUTTONS_CHOOSE		(PERIPHERAL_DIGITAL_START | PERIPHERAL_DIGITAL_A | PERIPHERAL_DIGITAL_C)
 
@@ -61,9 +70,10 @@ typedef struct header {
 	char magic[4];
 	uint16_t logo_x, logo_y, logo_left, logo_right, logo_height;
 	uint16_t picture_height, black;
-	uint16_t continue_y, new_game_y, press_y, share_y;
-	uint16_t focus_left, focus_right;
+	uint16_t menu_y, menu_pitch, share_y;
+	uint16_t focus_left[2], focus_right[2];	/* by language */
 	uint16_t sprites;
+	uint16_t font_height;
 } header_t;
 
 typedef struct sprite {
@@ -75,6 +85,19 @@ typedef struct block {
 	uint32_t place, packed, size;
 } block_t;
 
+/* The letters, in shades: a shade's colour is by the line's own table. 0 is nothing. */
+typedef struct font {
+	uint16_t columns[GLYPHS + 1];	/* where each letter's begin, and the end */
+	uint8_t white[SHADES], gold[SHADES];
+	uint8_t dots[];			/* letter by letter, each its width by the font's height */
+} font_t;
+
+/* What a line of the options shows now. */
+typedef struct text_line {
+	const char *label, *value;
+	bool gold;
+} text_line_t;
+
 typedef struct title {
 	const header_t *header;
 	const sprite_t *sprites;
@@ -83,65 +106,11 @@ typedef struct title {
 	uint32_t dots;			/* the VDP1's memory: the words and pentagrams, */
 	uint32_t places[2];		/* and the two places a logo frame is copied to */
 	uint32_t upload_us;		/* the longest copy of a logo frame */
+	bool spanish;
+	font_t *font;			/* on the heap, with a line's dots after it */
+	uint8_t *line;
+	text_line_t lines[TEXT_LINES];
 } title_t;
-
-static vdp1_cmdt_t _list[COMMANDS] __aligned(32);
-
-static void
-_fields_wait(uint32_t fields)
-{
-	for (uint32_t i = 0; i < fields; i++) {
-		vdp2_sync();
-		vdp2_sync_wait();
-	}
-}
-
-static void
-_longs_copy(uint32_t to, const uint8_t *from, uint32_t size)
-{
-	volatile uint32_t *out = (volatile uint32_t *)(uintptr_t)to;
-	const uint32_t *in = (const uint32_t *)(uintptr_t)from;
-
-	for (uint32_t i = 0; i < ((size + 3) / 4); i++) {
-		*out++ = *in++;
-	}
-}
-
-static void
-_longs_fill(uint32_t to, uint32_t value, uint32_t size)
-{
-	volatile uint32_t *out = (volatile uint32_t *)(uintptr_t)to;
-
-	for (uint32_t i = 0; i < (size / 4); i++) {
-		*out++ = value;
-	}
-}
-
-/* The cycle patterns for the bit map, or with no screen all of them to the CPU. */
-static bool
-_banks_set(bool bitmap)
-{
-	plane_banks_screens_t screens;
-	plane_banks_plan_t plan;
-
-	memset(&screens, 0, sizeof(screens));
-	screens.hires = true;
-	screens.vcs_bank = PLANE_BANKS_NONE;
-	if (bitmap) {
-		screens.nbg[0] = (plane_banks_screen_t){ .on = true, .bitmap = true, .colours = PLANE_BANKS_COLOURS_256, .reduction = 1,
-		    .cg_size = BITMAP_BYTES, .pn_bank = PLANE_BANKS_ANY, .cg_bank = 0 };
-	} else {
-		screens.cpu_banks = 0xF;
-	}
-
-	const plane_banks_fail_t fail = plane_banks_set(&screens, &plan);
-
-	if (fail.lack != PLANE_BANKS_FED) {
-		printf("title: the banks' plan: %d, %d\n", fail.lack, fail.which);
-		return false;
-	}
-	return true;
-}
 
 /* Reads TITLE.BIN to the room's end and unpacks the logo's frames from its start, after the picture and the dots have gone from
  * there to the video memories. */
@@ -194,9 +163,9 @@ _load(title_t *title, uint8_t *room, uint32_t size)
 	    (bcl_lz4_decompress(file + block->place, room, block->packed, block->size) != (int32_t)block->size)) {
 		return false;
 	}
-	_longs_fill(VDP2_VRAM_ADDR(0, 0), header_kept.black * 0x01010101UL, BITMAP_BYTES);
+	bitmap_fill(VDP2_VRAM_ADDR(0, 0), header_kept.black * 0x01010101UL, BITMAP_BYTES);
 	for (uint32_t y = 0; y < header_kept.picture_height; y++) {
-		_longs_copy(VDP2_VRAM_ADDR(0, 0) + (y * BITMAP_PITCH), room + (y * SCREEN_WIDTH), SCREEN_WIDTH);
+		bitmap_copy(VDP2_VRAM_ADDR(0, 0) + (y * BITMAP_PITCH), room + (y * SCREEN_WIDTH), SCREEN_WIDTH);
 	}
 
 	/* The words and the pentagrams, and after them the logo's two places. */
@@ -205,7 +174,7 @@ _load(title_t *title, uint8_t *room, uint32_t size)
 	const uint32_t dots_size = (block->size + 7) & ~7U;
 
 	title->frame_size = blocks_kept[BLOCK_LOGO].size;
-	vdp1_vram_partitions_set(COMMANDS, dots_size + (2 * title->frame_size), 0, 0);
+	vdp1_vram_partitions_set(BITMAP_COMMANDS, dots_size + (2 * title->frame_size), 0, 0);
 
 	vdp1_vram_partitions_t vram;
 
@@ -216,7 +185,15 @@ _load(title_t *title, uint8_t *room, uint32_t size)
 	if (bcl_lz4_decompress(file + block->place, room, block->packed, block->size) != (int32_t)block->size) {
 		return false;
 	}
-	_longs_copy(title->dots, room, block->size);
+	bitmap_copy(title->dots, room, block->size);
+
+	block = &blocks_kept[BLOCK_FONT];
+	title->font = malloc(((block->size + 3) & ~3U) + (TEXT_WIDTH * header_kept.font_height));
+	if ((title->font == NULL) ||
+	    (bcl_lz4_decompress(file + block->place, (uint8_t *)title->font, block->packed, block->size) != (int32_t)block->size)) {
+		return false;
+	}
+	title->line = (uint8_t *)title->font + ((block->size + 3) & ~3U);
 
 	for (uint32_t i = 0; i < LOGO_FRAMES; i++) {
 		block = &blocks_kept[BLOCK_LOGO + i];
@@ -246,26 +223,12 @@ _logo_copy(title_t *title, uint32_t frame, uint32_t place)
 	title->upload_us = (us > title->upload_us) ? us : title->upload_us;
 }
 
-/* A character of 256 colours as a sprite; 0 is transparent. */
-static void
-_sprite_put(vdp1_cmdt_t *command, uint32_t dots, uint32_t width, uint32_t height, int32_t x, int32_t y)
-{
-	memset(command, 0, sizeof(*command));
-	vdp1_cmdt_normal_sprite_set(command);
-	/* No end code: 0xFF would be one (ST-013-R3 6.4), and tools/packtitle.py writes none anyway. */
-	vdp1_cmdt_draw_mode_set(command, (vdp1_cmdt_draw_mode_t){ .color_mode = VDP1_CMDT_CM_CB_256, .end_code_disable = 1 });
-	vdp1_cmdt_char_base_set(command, dots);
-	vdp1_cmdt_char_size_set(command, width, height);
-	command->cmd_xa = x;
-	command->cmd_ya = y;
-}
-
 static void
 _named_put(const title_t *title, vdp1_cmdt_t *command, uint32_t n, int32_t x, int32_t y)
 {
 	const sprite_t * const sprite = &title->sprites[n];
 
-	_sprite_put(command, title->dots + sprite->place, sprite->width, sprite->height, x, y);
+	bitmap_sprite_put(command, title->dots + sprite->place, sprite->width, sprite->height, x, y);
 }
 
 /* A line of words in the middle of the screen, about y. */
@@ -276,104 +239,28 @@ _line_put(const title_t *title, vdp1_cmdt_t *command, uint32_t n, int32_t y)
 }
 
 static void
-_list_start(void)
-{
-	memset(_list, 0, sizeof(_list));
-	vdp1_cmdt_system_clip_coord_set(&_list[0]);
-	vdp1_cmdt_vtx_system_clip_coord_set(&_list[0], (int16_vec2_t){ .x = SCREEN_WIDTH - 1, .y = SCREEN_HEIGHT - 1 });
-	vdp1_cmdt_local_coord_set(&_list[1]);
-}
-
-static void
-_list_send(uint32_t count)
-{
-	vdp1_cmdt_end_set(&_list[count]);
-	count++;
-	(void)vdp1_sync_draw_wait((uint16_t)count);
-	vdp1_sync_cmdt_put(_list, (uint16_t)count, 0);
-	vdp1_sync_render();
-	vdp1_sync();
-	vdp1_sync_wait();
-}
-
-static void
-_list_show(const title_t *title, bool kept, uint32_t choice, uint32_t place, uint32_t spin, bool press)
+_list_show(const title_t *title, uint32_t first, uint32_t last, uint32_t choice, uint32_t place, uint32_t spin)
 {
 	const header_t * const header = title->header;
-	uint32_t count = 2;
+	vdp1_cmdt_t * const list = bitmap_list_start();
+	uint32_t count = BITMAP_LIST_FIRST;
 
-	_list_start();
-	_sprite_put(&_list[count++], title->places[place], header->logo_left, header->logo_height, header->logo_x, header->logo_y);
-	_sprite_put(&_list[count++], title->places[place] + ((uint32_t)header->logo_left * header->logo_height), header->logo_right,
+	bitmap_sprite_put(&list[count++], title->places[place], header->logo_left, header->logo_height, header->logo_x, header->logo_y);
+	bitmap_sprite_put(&list[count++], title->places[place] + ((uint32_t)header->logo_left * header->logo_height), header->logo_right,
 	    header->logo_height, header->logo_x + header->logo_left, header->logo_y);
-	if (kept) {
-		const int32_t y = ((choice == 0) ? header->continue_y : header->new_game_y) - (FOCUS_HEIGHT / 2);
 
-		_line_put(title, &_list[count++], SPRITE_CONTINUE, header->continue_y);
-		_line_put(title, &_list[count++], SPRITE_NEW_GAME, header->new_game_y);
-		_named_put(title, &_list[count++], SPRITE_FOCUS + spin, header->focus_left, y);
-		_named_put(title, &_list[count++], SPRITE_FOCUS + spin, header->focus_right, y);
-	} else if (press) {
-		_line_put(title, &_list[count++], SPRITE_PRESS, header->press_y);
-	}
-	_line_put(title, &_list[count++], SPRITE_SHARE, header->share_y);
-	_list_send(count);
-}
+	/* The menu's place is three lines high: fewer go in its middle. */
+	int32_t y = header->menu_y + (((2 - (int32_t)(last - first)) * header->menu_pitch) / 2);
 
-static void
-_video_set(void)
-{
-	vdp2_scrn_bitmap_format_t format = {
-		.scroll_screen = VDP2_SCRN_NBG0,
-		.ccc = VDP2_SCRN_CCC_PALETTE_256,
-		.bitmap_size = VDP2_SCRN_BITMAP_SIZE_1024X512,
-		.palette_base = VDP2_CRAM_ADDR(0),
-		.bitmap_base = VDP2_VRAM_ADDR(0, 0)
-	};
-	vdp1_env_t env;
-
-	vdp2_scrn_bitmap_format_set(&format);
-	vdp2_scrn_scroll_x_set(VDP2_SCRN_NBG0, 0);
-	vdp2_scrn_scroll_y_set(VDP2_SCRN_NBG0, 0);
-	vdp2_scrn_priority_set(VDP2_SCRN_NBG0, 1);
-	for (uint32_t i = 0; i < 8; i++) {
-		vdp2_sprite_priority_set((vdp2_sprite_register_t)i, 2);
+	for (uint32_t line = first; line <= last; line++, y += header->menu_pitch) {
+		_line_put(title, &list[count++], line + (title->spanish ? SPRITE_SPANISH : 0), y);
+		if (line == choice) {
+			_named_put(title, &list[count++], SPRITE_FOCUS + spin, header->focus_left[title->spanish], y - (FOCUS_HEIGHT / 2));
+			_named_put(title, &list[count++], SPRITE_FOCUS + spin, header->focus_right[title->spanish], y - (FOCUS_HEIGHT / 2));
+		}
 	}
-	vdp2_cram_offset_set(VDP2_SCRN_SPRITE, VDP2_CRAM_ADDR(SPRITE_PALETTE));
-
-	/* As game/view.c's: eight bits a dot, which the 640-dot modes' frame buffer has (ST-013-R3 Table 4.2). */
-	vdp1_env_default_init(&env);
-	env.bpp = VDP1_ENV_BPP_8;
-	env.color_mode = VDP1_ENV_COLOR_MODE_PALETTE;
-	env.sprite_type = 0xC;
-	env.erase_color = RGB1555(0, 0, 0, 0);
-	env.erase_points[0] = (int16_vec2_t){ .x = 0, .y = 0 };
-	env.erase_points[1] = (int16_vec2_t){ .x = SCREEN_WIDTH - 1, .y = SCREEN_HEIGHT - 1 };
-	vdp1_env_set(&env);
-}
-
-/* Undoes what game/view.c doesn't set again: the screens, the sprites' colours' place, the colour offset and the VDP2's memory,
- * which it takes as clear where it hasn't written yet. */
-static void
-_video_leave(const fade_t *fade)
-{
-	vdp2_scrn_display_set(VDP2_SCRN_DISP_NONE);
-	for (uint32_t i = 0; i < 8; i++) {
-		vdp2_sprite_priority_set((vdp2_sprite_register_t)i, 0);
-	}
-	vdp2_scrn_priority_set(VDP2_SCRN_NBG0, 0);
-	vdp2_cram_offset_set(VDP2_SCRN_SPRITE, VDP2_CRAM_ADDR(0));
-	if (fade != NULL) {
-		fade_stop(fade);
-		vdp2_scrn_coff_rgb_set(VDP2_SCRN_COFF_A, &FADE_RGB_NONE);
-	}
-	_list_start();
-	_list_send(2);
-	_fields_wait(2);
-	if (_banks_set(false)) {
-		_fields_wait(1);
-		_longs_fill(VDP2_VRAM_ADDR(0, 0), 0, BITMAP_BYTES);
-	}
+	_line_put(title, &list[count++], SPRITE_SHARE, header->share_y);
+	bitmap_list_send(count);
 }
 
 static uint32_t
@@ -386,52 +273,231 @@ _held(void)
 	return pad.connected ? pad.pressed.raw : 0;
 }
 
+/* The next letter's number, of UTF-8 up to U+00FF. */
+static uint32_t
+_glyph_next(const char **text)
+{
+	const uint8_t * const at = (const uint8_t *)*text;
+
+	if ((at[0] & 0xFC) == 0xC0) {
+		*text += 2;
+		return GLYPHS_ASCII + (((at[0] & 3U) << 6) | (at[1] & 0x3FU)) - 0xA0;
+	}
+	*text += 1;
+	return at[0] - GLYPH_FIRST;
+}
+
+static uint32_t
+_text_width(const font_t *font, const char *text)
+{
+	uint32_t width = 0;
+
+	while (*text != '\0') {
+		const uint32_t n = _glyph_next(&text);
+
+		width += font->columns[n + 1] - font->columns[n] + TEXT_SPACING;
+	}
+	return width;
+}
+
+static uint32_t
+_text_draw(const title_t *title, uint32_t x, const char *text, const uint8_t *table)
+{
+	const font_t * const font = title->font;
+	const uint32_t height = title->header->font_height;
+
+	while (*text != '\0') {
+		const uint32_t n = _glyph_next(&text);
+		const uint32_t width = font->columns[n + 1] - font->columns[n];
+		const uint8_t *from = &font->dots[font->columns[n] * height];
+
+		if ((x + width) > TEXT_WIDTH) {
+			break;
+		}
+		for (uint32_t row = 0; row < height; row++) {
+			for (uint32_t i = 0; i < width; i++, from++) {
+				if (*from != 0) {
+					title->line[(row * TEXT_WIDTH) + x + i] = table[*from];
+				}
+			}
+		}
+		x += width + TEXT_SPACING;
+	}
+	return x;
+}
+
+static uint32_t
+_text_place(const title_t *title, uint32_t n)
+{
+	return title->places[0] + (n * TEXT_WIDTH * title->header->font_height);
+}
+
+/* The label at the left and the value at the right, with the arrows that change it on the chosen one; a line with no value in the middle. */
+static void
+_text_line(title_t *title, uint32_t n, const text_line_t *line)
+{
+	const font_t * const font = title->font;
+	const uint8_t * const table = line->gold ? font->gold : font->white;
+	const uint32_t size = TEXT_WIDTH * title->header->font_height;
+	text_line_t * const now = &title->lines[n];
+
+	/* The texts are constants, in each language: another one is at another place. */
+	if ((now->label == line->label) && (now->value == line->value) && (now->gold == line->gold)) {
+		return;
+	}
+	*now = *line;
+	memset(title->line, 0, size);
+	if (line->value == NULL) {
+		(void)_text_draw(title, (TEXT_WIDTH - _text_width(font, line->label)) / 2, line->label, table);
+	} else {
+		const char * const before = line->gold ? "< " : "", * const after = line->gold ? " >" : "";
+		uint32_t x = TEXT_WIDTH - _text_width(font, before) - _text_width(font, line->value) - _text_width(font, after);
+
+		(void)_text_draw(title, 0, line->label, table);
+		x = _text_draw(title, x, before, table);
+		x = _text_draw(title, x, line->value, table);
+		(void)_text_draw(title, x, after, table);
+	}
+	bitmap_copy(_text_place(title, n), title->line, size);
+}
+
+static void
+_options_show(title_t *title, const options_page_t *page, uint32_t spin)
+{
+	const int32_t height = title->header->font_height;
+	int32_t y = (SCREEN_HEIGHT - TEXT_HEADING - ((int32_t)(page->count - 1) * TEXT_PITCH)) / 2;
+	const int32_t left = (SCREEN_WIDTH - TEXT_WIDTH) / 2;
+
+	_text_line(title, 0, &(text_line_t){ .label = page->heading, .gold = true });
+	for (uint32_t i = 0; i < page->count; i++) {
+		_text_line(title, i + 1, &(text_line_t){ .label = page->rows[i].label, .value = page->rows[i].value, .gold = (i == page->chosen) });
+	}
+
+	vdp1_cmdt_t * const list = bitmap_list_start();
+	uint32_t count = BITMAP_LIST_FIRST;
+
+	for (uint32_t i = 0; i <= page->count; i++) {
+		bitmap_sprite_put(&list[count++], _text_place(title, i), TEXT_WIDTH, height, left, y - (height / 2));
+		if (i == (page->chosen + 1)) {
+			const uint32_t focus = title->sprites[SPRITE_FOCUS].width;
+
+			_named_put(title, &list[count++], SPRITE_FOCUS + spin, left - TEXT_FOCUS_GAP - focus, y - (FOCUS_HEIGHT / 2));
+			_named_put(title, &list[count++], SPRITE_FOCUS + spin, left + TEXT_WIDTH + TEXT_FOCUS_GAP, y - (FOCUS_HEIGHT / 2));
+		}
+		y += (i == 0) ? TEXT_HEADING : TEXT_PITCH;
+	}
+	bitmap_list_send(count);
+}
+
+/* The options' screen, until it is closed. The logo's places are free from the first list on, which has nothing in it. */
+static void
+_options_run(title_t *title, const title_hooks_t *hooks, uint32_t *before)
+{
+	const vdp2_scrn_coff_rgb_t dim = { .r = DIM, .g = DIM, .b = DIM };
+	uint32_t fields = 0, spin = 0;
+
+	hooks->open();
+	(void)bitmap_list_start();
+	bitmap_list_send(BITMAP_LIST_FIRST);
+	bitmap_fields_wait(2);
+	vdp2_scrn_coff_rgb_set(VDP2_SCRN_COFF_B, &dim);
+	vdp2_scrn_coff_set(VDP2_SCRN_NBG0, VDP2_SCRN_COFF_B);
+	memset(title->lines, 0, sizeof(title->lines));
+	_options_show(title, hooks->page(), spin);
+
+	while (true) {
+		bitmap_fields_wait(1);
+		hooks->tick();
+		fields++;
+
+		const uint32_t held = _held();
+		const uint32_t pressed = held & ~*before;
+
+		*before = held;
+		if ((pressed != 0) && !hooks->press(pressed)) {
+			break;
+		}
+
+		const bool turn = (fields % LOGO_FIELDS) == 0;
+
+		if (turn) {
+			spin = (spin + 1) % FOCUS_FRAMES;
+		}
+		if (turn || (pressed != 0)) {
+			_options_show(title, hooks->page(), spin);
+		}
+	}
+	(void)bitmap_list_start();
+	bitmap_list_send(BITMAP_LIST_FIRST);
+	bitmap_fields_wait(2);
+	vdp2_scrn_coff_set(VDP2_SCRN_NBG0, VDP2_SCRN_COFF_A);
+}
+
+/* Undoes what game/view.c doesn't set again: the screens, the sprites' colours' place, the colour offset and the VDP2's memory,
+ * which it takes as clear where it hasn't written yet. */
+static void
+_video_leave(const fade_t *fade)
+{
+	vdp2_scrn_display_set(VDP2_SCRN_DISP_NONE);
+	bitmap_sprites_leave();
+	if (fade != NULL) {
+		fade_stop(fade);
+		vdp2_scrn_coff_rgb_set(VDP2_SCRN_COFF_A, &FADE_RGB_NONE);
+	}
+	bitmap_leave();
+}
+
 bool
-title_run(bool kept, uint8_t *room, uint32_t size)
+title_run(bool kept, uint8_t *room, uint32_t size, const title_hooks_t *hooks)
 {
 	static title_t title;
 	cpu_perf_t time;
 	fade_t fade;
 
 	memset(&title, 0, sizeof(title));
-	vdp2_scrn_display_set(VDP2_SCRN_DISP_NONE);
-	vdp2_tvmd_display_res_set(VDP2_TVMD_INTERLACE_DOUBLE, VDP2_TVMD_HORZ_HIRESO_A, VDP2_TVMD_VERT_224);
-	vdp2_cram_mode_set(VDP2_CRAM_MODE_1);
-	/* The CPU gets every timing while the bit map is written. */
-	(void)_banks_set(false);
-	_fields_wait(1);
+	bitmap_start();
 
 	cpu_perf_start(&time);
 	if (!_load(&title, room, size)) {
 		printf("title: no TITLE.BIN, or no room for it\n");
+		free(title.font);
 		_video_leave(NULL);
 		return kept;
 	}
 	cpu_perf_stop(&time);
 	printf("title: loaded in %lu ms\n", (unsigned long)(cpu_perf_us_get(&time) / 1000));
 
-	if (!_banks_set(true)) {
+	if (!bitmap_set()) {
+		free(title.font);
 		_video_leave(NULL);
 		return kept;
 	}
-	_video_set();
+	bitmap_sprites_set();
 
-	uint32_t choice = 0, place = 0, frame = 0, spin = 0, fields = 0, leaving = 0;
-	bool press = true;
+	if (hooks != NULL) {
+		title.spanish = hooks->spanish();
+		hooks->loaded();
+	}
+
+	const uint32_t first = kept ? SPRITE_CONTINUE : SPRITE_NEW_GAME, last = (hooks != NULL) ? SPRITE_OPTIONS : SPRITE_NEW_GAME;
+	uint32_t choice = first, place = 0, frame = 0, spin = 0, fields = 0, leaving = 0;
 	/* A button that is down when the title comes up chooses nothing. */
 	uint32_t before = 0xFFFF;
 
 	_logo_copy(&title, 0, 0);
-	_list_show(&title, kept, choice, place, spin, press);
+	_list_show(&title, first, last, choice, place, spin);
 	fade_start(&fade, VDP2_SCRN_NBG0 | VDP2_SCRN_SPRITE, VDP2_SCRN_COFF_A, &FADE_RGB_BLACK, &FADE_RGB_NONE, FADE_IN_FIELDS);
-	_fields_wait(2);
+	bitmap_fields_wait(2);
 	vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0);
 
 	while (true) {
 		bool changed = false;
 
-		_fields_wait(1);
+		bitmap_fields_wait(1);
 		fields++;
+		if (hooks != NULL) {
+			hooks->tick();
+		}
 
 		const bool fading = fade_step(&fade);
 
@@ -444,15 +510,24 @@ title_run(bool kept, uint8_t *room, uint32_t size)
 			const uint32_t pressed = held & ~before;
 
 			before = held;
-			if (kept && ((pressed & PERIPHERAL_DIGITAL_UP) != 0) && (choice != 0)) {
-				choice = 0;
+			if (((pressed & PERIPHERAL_DIGITAL_UP) != 0) && (choice != first)) {
+				choice--;
 				changed = true;
 			}
-			if (kept && ((pressed & PERIPHERAL_DIGITAL_DOWN) != 0) && (choice != 1)) {
-				choice = 1;
+			if (((pressed & PERIPHERAL_DIGITAL_DOWN) != 0) && (choice != last)) {
+				choice++;
 				changed = true;
 			}
-			if ((pressed & BUTTONS_CHOOSE) != 0) {
+			if (((pressed & BUTTONS_CHOOSE) != 0) && (choice == SPRITE_OPTIONS)) {
+				/* The picture has to be whole: its offset is the options' from here on. */
+				while (fade_step(&fade)) {
+					bitmap_fields_wait(1);
+				}
+				_options_run(&title, hooks, &before);
+				title.spanish = hooks->spanish();
+				_logo_copy(&title, frame, place);
+				changed = true;
+			} else if ((pressed & BUTTONS_CHOOSE) != 0) {
 				leaving = 1;
 
 				const vdp2_scrn_coff_rgb_t now = fade_offset_get(&fade, fade.step);
@@ -462,12 +537,6 @@ title_run(bool kept, uint8_t *room, uint32_t size)
 			}
 		}
 
-		const bool shown = (fields % BLINK_FIELDS) < BLINK_SHOWN;
-
-		if (shown != press) {
-			press = shown;
-			changed = changed || !kept;
-		}
 		if ((fields % LOGO_FIELDS) == 0) {
 			/* Into the place the list isn't drawing from, which then takes its turn. */
 			frame = (frame + 1) % LOGO_FRAMES;
@@ -477,11 +546,12 @@ title_run(bool kept, uint8_t *room, uint32_t size)
 			changed = true;
 		}
 		if (changed) {
-			_list_show(&title, kept, choice, place, spin, press);
+			_list_show(&title, first, last, choice, place, spin);
 		}
 	}
 
 	_video_leave(&fade);
+	free(title.font);
 	printf("title: %lu fields, a logo frame copied in %lu us at the most\n", (unsigned long)fields, (unsigned long)title.upload_us);
-	return kept && (choice == 0);
+	return choice == SPRITE_CONTINUE;
 }

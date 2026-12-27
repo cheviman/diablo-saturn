@@ -71,6 +71,7 @@ void ui_draw_checker(const Surface &out, Point position, ClxSprite clx);
 /* In those copies. */
 void ui_char_background();
 void ui_char_bake(const Surface &out);
+void ui_char_words(const Surface &out);
 uint32_t ui_char_signature();
 void ui_dur_icons_load();
 bool ui_level_button();

@@ -7,13 +7,17 @@ from TITLE.BIN, `--build` with it remakes the file first).
 - NBG0, 1024 x 512 bit map of 256 colours: title.pcx's rows 12 to 303, black below. The credit line is left out.
 - VDP1 (8 bits a dot, double-density interlace): the logo (546 x 215 of its 550 x 216, two characters of 280 and 272 dots), the
   words (42-00 in goldui.trn, SHAREWARE in 24-00 with grayui.trn) and the focus42.pcx pentagrams.
-- Logo and pentagrams step every 4 fields. PRESS START blinks. Fades are the VDP2's colour offset (layer2d's fade.h).
+- Logo and pentagrams step every 4 fields. The menu is CONTINUE, NEW GAME and OPTIONS, the first only with a saved game. Fades are the VDP2's colour offset (layer2d's fade.h).
 
 ## TITLE.BIN (434480 bytes), big-endian
 Header (place of everything on the screen), 12 sprites (place, width, height), 17 blocks (place, packed, size: picture, words,
 15 logo frames), 2 x 256 colours, then the LZ4 blocks. Packed: picture 57595, words 11041, logo 364459.
 
 ## Memory
+- The options' page: the picture is darkened by colour offset B, the logo isn't drawn, and each line is a 440-dot sprite that the CPU
+  writes in the logo's two places. The letters are in TITLE.BIN, one block, and stay on the heap while the title is up: ASCII's and, of
+  Latin-1's, the ones Spanish has.
+- The menu's three words are there in both languages, and the pentagrams' places too, since the Spanish ones are longer.
 - Cartridge (the 2 MB given): the 15 frames from the start, 1,780,200 bytes (118,680 each); the file at the end, unpacked in
   place (tools/packtitle.py's place_check()).
 - VDP2: the bit map's first 448 rows (0x70000), colour RAM 0 to 511. The back screen's word at 0x7FFFE is not written.

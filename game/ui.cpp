@@ -25,12 +25,17 @@
 #include "engine/render/primitive_render.hpp"
 #include "engine/render/text_render.hpp"
 #include "inv.h"
+#include "kept.h"
 #include "items.h"
 #include "lighting.h"
 #include "levels/trigs.h"
 #include "minitext.h"
 #include "monster.h"
 #include "objects.h"
+#include "choices.h"
+#include "inflate.h"
+#include "language.h"
+#include "pad.h"
 #include "panels/charpanel.hpp"
 #include "panels/info_box.hpp"
 #include "panels/quest_log.hpp"
@@ -40,6 +45,7 @@
 #include "quests.h"
 #include "stores.h"
 #include "utils/clx_decode.hpp"
+#include "utils/str_cat.hpp"
 
 extern "C" {
 ui_box ui_window_box;
@@ -111,133 +117,6 @@ const uint8_t *Find(std::string_view name, size_t *size)
 			low = middle + 1;
 	}
 	return nullptr;
-}
-
-/* Deflate without its wrapper, canonical codes read a bit at a time: small, and what it unpacks is a few KB. */
-struct Bits {
-	const uint8_t *in;
-	uint32_t held;
-	int count;
-};
-
-uint32_t Take(Bits &bits, int count)
-{
-	while (bits.count < count) {
-		bits.held |= static_cast<uint32_t>(*bits.in++) << bits.count;
-		bits.count += 8;
-	}
-	const uint32_t value = bits.held & ((1u << count) - 1);
-	bits.held >>= count;
-	bits.count -= count;
-	return value;
-}
-
-struct Codes {
-	uint16_t count[16];
-	uint16_t symbol[288];
-};
-
-void CodesMake(Codes &codes, const uint8_t *lengths, int count)
-{
-	uint16_t at[16];
-	std::memset(codes.count, 0, sizeof(codes.count));
-	for (int i = 0; i < count; i++)
-		codes.count[lengths[i]]++;
-	codes.count[0] = 0;
-	at[1] = 0;
-	for (int i = 1; i < 15; i++)
-		at[i + 1] = at[i] + codes.count[i];
-	for (int i = 0; i < count; i++) {
-		if (lengths[i] != 0)
-			codes.symbol[at[lengths[i]]++] = i;
-	}
-}
-
-int Decode(Bits &bits, const Codes &codes)
-{
-	int code = 0, first = 0, index = 0;
-	for (int length = 1; length < 16; length++) {
-		code |= Take(bits, 1);
-		const int count = codes.count[length];
-		if (code - first < count)
-			return codes.symbol[index + code - first];
-		index += count;
-		first = (first + count) << 1;
-		code <<= 1;
-	}
-	return 256;
-}
-
-/* Returns where the output ends. Matches may reach into what is before `out`. */
-uint8_t *Inflate(const uint8_t *in, uint8_t *out)
-{
-	static const uint16_t LengthBase[29] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 };
-	static const uint8_t LengthExtra[29] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 };
-	static const uint16_t DistanceBase[30] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 };
-	static const uint8_t DistanceExtra[30] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 };
-	static const uint8_t Order[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
-
-	Bits bits { in, 0, 0 };
-	Codes literals, distances;
-	uint8_t lengths[320];
-	bool last;
-	do {
-		last = Take(bits, 1) != 0;
-		const uint32_t kind = Take(bits, 2);
-		if (kind == 0) {
-			bits.held = 0;
-			bits.count = 0;
-			uint32_t size = bits.in[0] | bits.in[1] << 8;
-			bits.in += 4;
-			std::memcpy(out, bits.in, size);
-			out += size;
-			bits.in += size;
-			continue;
-		}
-		if (kind == 1) {
-			for (int i = 0; i < 288; i++)
-				lengths[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
-			CodesMake(literals, lengths, 288);
-			std::memset(lengths, 5, 30);
-			CodesMake(distances, lengths, 30);
-		} else {
-			const int literalCount = Take(bits, 5) + 257;
-			const int distanceCount = Take(bits, 5) + 1;
-			const int codeCount = Take(bits, 4) + 4;
-			std::memset(lengths, 0, 19);
-			for (int i = 0; i < codeCount; i++)
-				lengths[Order[i]] = Take(bits, 3);
-			CodesMake(literals, lengths, 19);
-			for (int i = 0; i < literalCount + distanceCount;) {
-				const int symbol = Decode(bits, literals);
-				if (symbol < 16) {
-					lengths[i++] = symbol;
-					continue;
-				}
-				const uint8_t value = symbol == 16 ? lengths[i - 1] : 0;
-				int repeat = symbol == 16 ? Take(bits, 2) + 3 : symbol == 17 ? Take(bits, 3) + 3 : Take(bits, 7) + 11;
-				while (repeat-- > 0)
-					lengths[i++] = value;
-			}
-			CodesMake(literals, lengths, literalCount);
-			CodesMake(distances, lengths + literalCount, distanceCount);
-		}
-		for (;;) {
-			const int symbol = Decode(bits, literals);
-			if (symbol == 256)
-				break;
-			if (symbol < 256) {
-				*out++ = symbol;
-				continue;
-			}
-			int length = LengthBase[symbol - 257] + Take(bits, LengthExtra[symbol - 257]);
-			const int code = Decode(bits, distances);
-			const uint8_t *from = out - (DistanceBase[code] + Take(bits, DistanceExtra[code]));
-			while (length-- > 0)
-				*out++ = *from++;
-		}
-	} while (!last);
-	return out;
 }
 
 /* LZ4's blocks into the scratch: what is unpacked at each redraw (a side panel's background, a flask's bulb), which is why it isn't
@@ -557,8 +436,18 @@ uint32_t OverSignature()
 	}
 	if (MyPlayerIsDead)
 		add(13, 1);
-	if (PauseMode != 0)
-		add(14, 1);
+	if (PauseMode != 0) {
+		add(14, PauseChoice);
+		add(15, options_lost());
+		if (options_opened()) {
+			const options_page_t &page = *options_page();
+			add(16, page.count << 8 | page.chosen);
+			for (unsigned i = 0; i < page.count; i++) {
+				if (page.rows[i].value != nullptr)
+					hash.add(std::string_view(page.rows[i].value));
+			}
+		}
+	}
 	return any ? hash.value | 1 : 0;
 }
 
@@ -567,6 +456,7 @@ void DrawLeft(uint8_t *dots, Area &area)
 	const Surface out = WindowSurface();
 	if (CharFlag) {
 		UnpackSide("bg/char", dots);
+		ui_char_words(out);
 		KeepingStatPoints([&out]() { DrawChr(out); });
 	} else if (QuestLogIsOpen) {
 		UnpackSide("bg/quest", dots);
@@ -599,10 +489,54 @@ void DrawRight(uint8_t *dots, Area &area)
 /* The original's words ask for a mouse or a menu; here START takes the player back to town. */
 void DeathText(const Surface &out)
 {
-	DrawString(out, "You have died", { { 0, 156 }, { UI_WIDTH, 0 } },
+	DrawString(out, _("You have died"), { { 0, 156 }, { UI_WIDTH, 0 } },
 	    { .flags = UiFlags::FontSize42 | UiFlags::ColorGold | UiFlags::AlignCenter, .spacing = 2 });
-	DrawString(out, "Press START to restart in town.", { { 0, 208 }, { UI_WIDTH, 0 } },
+	DrawString(out, _("Press START to restart in town."), { { 0, 208 }, { UI_WIDTH, 0 } },
 	    { .flags = UiFlags::FontSize30 | UiFlags::ColorGold | UiFlags::AlignCenter, .spacing = 2 });
+}
+
+/* A line of the pause's, y its middle. */
+void PauseLine(const Surface &out, std::string_view text, int x, int width, int y, UiFlags flags)
+{
+	DrawString(out, text, { { x, y - 13 }, { width, 0 } }, { .flags = flags | UiFlags::FontSize24, .spacing = 1 });
+}
+
+/* The game's own gold is darker than its white: what is chosen would be the one that is seen the least. */
+constexpr UiFlags ColorOf(bool chosen) { return chosen ? UiFlags::ColorButtonface : UiFlags::ColorWhite; }
+
+/* The same page as the title's, in the box of the quests' words. */
+void DrawOptions(const Surface &out)
+{
+	constexpr int Left = 56, Width = UI_WIDTH - 2 * Left, Pitch = 25, HeadingHeight = 34;
+	const options_page_t &page = *options_page();
+	int y = 177 - (HeadingHeight + static_cast<int>(page.count - 1) * Pitch) / 2;
+
+	DrawQTextBack(out);
+	DrawString(out, page.heading, { { 0, y - 15 }, { UI_WIDTH, 0 } }, { .flags = UiFlags::FontSize30 | UiFlags::ColorButtonface | UiFlags::AlignCenter });
+	y += HeadingHeight;
+	for (unsigned i = 0; i < page.count; i++, y += Pitch) {
+		const options_row_t &row = page.rows[i];
+		const bool chosen = i == page.chosen;
+		if (row.value == nullptr) {
+			PauseLine(out, chosen ? StrCat("> ", row.label, " <") : std::string(row.label), 0, UI_WIDTH, y, ColorOf(chosen) | UiFlags::AlignCenter);
+			continue;
+		}
+		PauseLine(out, row.label, Left, Width, y, ColorOf(chosen));
+		PauseLine(out, chosen ? StrCat("< ", row.value, " >") : std::string(row.value), Left, Width, y, ColorOf(chosen) | UiFlags::AlignRight);
+	}
+}
+
+void DrawPause(const Surface &out)
+{
+	DrawString(out, _("Pause"), { { 0, 88 }, { UI_WIDTH, 0 } },
+	    { .flags = UiFlags::FontSize42 | UiFlags::ColorGold | UiFlags::AlignCenter, .spacing = 2 });
+	if (const char *said = options_lost() ? "The options could not be kept" : GameSaveSaid(); said != nullptr)
+		PauseLine(out, _(said), 0, UI_WIDTH, 156, UiFlags::ColorWhite | UiFlags::AlignCenter);
+	const auto choice = [&out](std::string_view text, bool chosen, int y) {
+		PauseLine(out, chosen ? StrCat("> ", text, " <") : std::string(text), 0, UI_WIDTH, y, ColorOf(chosen) | UiFlags::AlignCenter);
+	};
+	choice(_("Continue"), PauseChoice == PauseContinue, 204);
+	choice(_("Options"), PauseChoice == PauseOptions, 236);
 }
 
 void DrawOver(Area &area)
@@ -648,9 +582,13 @@ void DrawOver(Area &area)
 		DeathText(out);
 		area.add(0, 144, UI_WIDTH, 112);
 	} else if (PauseMode != 0) {
-		DrawString(out, "Pause", { { 0, 148 }, { UI_WIDTH, 0 } },
-		    { .flags = UiFlags::FontSize42 | UiFlags::ColorGold | UiFlags::AlignCenter, .spacing = 2 });
-		area.add(0, 144, UI_WIDTH, 56);
+		if (options_opened()) {
+			DrawOptions(out);
+			area.add(24, 24, 592, 304);
+		} else {
+			DrawPause(out);
+			area.add(0, 80, UI_WIDTH, 176);
+		}
 	}
 }
 
@@ -959,7 +897,7 @@ ClxSprite ui_item_sprite(int cursId)
 	const uint8_t *packed = items + start;
 	const uint32_t size = packed[0] << 8 | packed[1];
 	if (ScratchItem != cursId) {
-		Inflate(packed + 2, Scratch);
+		inflate(packed + 2, Scratch);
 		ScratchItem = cursId;
 		/* The outlines are remembered by the sprite's place, and every item's is this one. */
 		ClearClxDrawCache();
@@ -983,7 +921,7 @@ void ui_icon_draw(const Surface &out, Point position, int frame, bool large, con
 	if (Big(icons + 8 + frame * 4) == Big(icons + 4 + frame * 4))
 		return;
 	std::memcpy(Scratch, base, width * height);
-	Inflate(packed, Scratch + width * height);
+	inflate(packed, Scratch + width * height);
 	ScratchItem = -1;
 
 	const uint8_t *dot = Scratch + width * height;
@@ -1146,9 +1084,37 @@ extern "C" void ui_window_lost(void)
 		Cursor = {};
 }
 
+/* The words on the panel's six buttons are painted: each language's are put on it, and everything is drawn again. */
+static void LanguageCheck(uint8_t *panel)
+{
+	static int shown;	/* the panel comes with the original's, in English */
+	const int now = language_spanish() ? 1 : 0;
+
+	if (now == shown)
+		return;
+	shown = now;
+
+	const uint8_t *from = Find(now != 0 ? "buttons/es" : "buttons/en", nullptr);
+	if (from == nullptr)
+		return;
+	const int count = from[0], width = from[1], height = from[2];
+	const uint8_t *const places = from + 4;
+	from = places + count * 4;
+	for (int i = 0; i < count; i++) {
+		const uint8_t *const place = places + i * 4;
+		uint8_t *to = panel + (place[2] << 8 | place[3]) * UI_WIDTH + (place[0] << 8 | place[1]);
+		for (int y = 0; y < height; y++, from += width, to += UI_WIDTH)
+			std::memcpy(to, from, width);
+	}
+	Bottom.panel = nullptr;
+	Window.over = ~0u;
+}
+
 extern "C" uint32_t ui_draw(uint8_t *window, uint8_t *bottom, const uint8_t *panel)
 {
 	uint32_t drawn = 0;
+	/* UI.BIN is in the cartridge's memory, which can be written. */
+	LanguageCheck(const_cast<uint8_t *>(panel));
 	SurfaceSet(WindowDots, window, UI_WIDTH, UI_WINDOW_H);
 	SurfaceSet(BottomDots, bottom, UI_WIDTH, UI_BOTTOM_H);
 
