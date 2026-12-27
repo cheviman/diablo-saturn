@@ -7,8 +7,9 @@
  *                  The music is CD audio: the CD block and the SCSP play it with no CPU time and no sound RAM. A stream
  *                  (codec/stream.h) would take 2.5 ms of the master a frame at 22,050 Hz mono by the header's figures, and
  *                  a feed's sound RAM, which the effects need.
- *    Version:      0.1.0
+ *    Version:      0.2.0
  *    Created:      26-12-2026
+ *    Changed:      27-12-2026, the music goes on after a read of the disc
  *    Author:       Sebastian Toyos
  */
 #include <stdio.h>
@@ -115,6 +116,8 @@ static uint32_t _room_size, _effects_size;
 static cpu_perf_t _clock;
 static uint32_t _now, _tick, _checked;
 static uint8_t _track;		/* the disc's, 0 none */
+static cd_block_cdda_place_t _place;	/* where a read of the disc took the pickup from the music */
+static bool _held, _going_on;	/* between sound_disc_take() and _give(); the track's repeat still to be given back */
 static bool _ready;
 static sound_figures_t _figures;
 
@@ -177,6 +180,7 @@ static void
 _music_start(void)
 {
 	SAY("M %u\n", _track);
+	_going_on = false;
 	if (cd_block_cdda_play(_track, _track, CD_BLOCK_CDDA_REPEAT_FOREVER) != 0) {
 		_figures.refused++;
 	}
@@ -481,6 +485,7 @@ sound_music(int track)
 		return;
 	}
 	_track = disc;
+	_going_on = false;
 	if (!_ready) {
 		return;
 	}
@@ -490,6 +495,30 @@ sound_music(int track)
 	} else if (cd_block_cdda_pause() != 0) {
 		_figures.refused++;
 	}
+}
+
+void
+sound_disc_take(void)
+{
+	/* The drive may still be on its way back from another read: the place is that one's then. */
+	_held = _ready && (_track != 0) && (_going_on || ((cd_block_cdda_place_get(&_place) == 0) && (_place.track == _track)));
+}
+
+void
+sound_disc_give(void)
+{
+	if (!_held) {
+		return;
+	}
+	_held = false;
+	_going_on = (cd_block_cdda_place_play(&_place) == 0);
+	SAY("G %u %lu\n", _track, (unsigned long)_place.fad);
+	if (!_going_on) {
+		_figures.refused++;
+	}
+	/* The drive takes its time to come back: it isn't asked meanwhile whether it is paused. */
+	_clock_read();
+	_checked = _now;
 }
 
 void
@@ -505,8 +534,17 @@ sound_tick(void)
 			_voices[i].key = KEY_NONE;
 		}
 	}
-	/* Paused with a track wanted: a read of the disc took the pickup.
-	 * //? From the track's start: Janus can't go on from inside one yet (https://github.com/cheviman/saturn-fullset/issues/1092). */
+	/* The rest of the track plays once; what repeats the whole one after it is asked for when the drive plays again. */
+	if (_going_on) {
+		const int repeat = cd_block_cdda_place_repeat(&_place, CD_BLOCK_CDDA_REPEAT_FOREVER);
+
+		_going_on = (repeat == CD_BLOCK_CDDA_WAIT);
+		if (repeat < 0) {
+			_figures.refused++;
+		}
+	}
+	/* Paused with a track wanted: a read that sound_disc_take() wasn't told of, or a place that couldn't be gone back to.
+	 * From the track's start. */
 	if (_ready && (_track != 0) && ((_now - _checked) >= MUSIC_CHECK_US)) {
 		_checked = _now;
 		if ((cd_block_cmd_status_get(&status) == 0) && (status.cd_status == CD_STATUS_PAUSE)) {

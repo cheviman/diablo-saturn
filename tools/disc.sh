@@ -4,7 +4,7 @@
 # Version:      0.1.0
 # Created:      26-12-2026
 # Author:       Sebastian Toyos
-J=D:/vs-cheviman/s3k-decomp/janus
+J=${JANUS:-D:/vs-cheviman/diablo-saturn/janus}
 C="/c/Program Files/CMake/bin/cmake.exe"
 T=$1
 shift

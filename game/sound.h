@@ -49,7 +49,11 @@ void sound_monster(unsigned folder_index, unsigned kind, unsigned variant, int v
 bool sound_playing(unsigned effect);
 /* DevilutionX's _music_id, or -1 to stop. The same track again goes on as it is. */
 void sound_music(int track);
-/* Once a frame of the game. A read of the disc stops the music: this starts it again, from the track's start. */
+/* Around a read of the disc while the music plays, which takes the pickup from it: the track goes on from where it was. */
+void sound_disc_take(void);
+void sound_disc_give(void);
+/* Once a frame of the game. A read with no sound_disc_take() before it stops the music: this starts it again, from the
+ * track's start. */
 void sound_tick(void);
 const sound_figures_t *sound_figures_get(void);
 

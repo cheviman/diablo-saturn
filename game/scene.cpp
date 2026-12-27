@@ -37,6 +37,9 @@
 
 #include "platform.h"
 
+#ifdef LOGIC_PLAY
+#include "sound.h"
+#endif
 #include "view.h"
 #ifdef DIABLO_UI
 #include "ui.h"
@@ -622,7 +625,13 @@ void HeroLookCheck()
 	char name[16];
 	HeroName(name, sizeof(name));
 	ArtFree(&HeroArt);
+#ifdef LOGIC_PLAY
+	sound_disc_take();
+#endif
 	(void)art_read(name, const_cast<uint8_t *>(HeroFile));
+#ifdef LOGIC_PLAY
+	sound_disc_give();
+#endif
 	for (Loaded &file : Files)
 		if (file.place == HeroFile)
 			std::snprintf(file.name, sizeof(file.name), "%s", name);

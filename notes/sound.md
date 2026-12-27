@@ -48,7 +48,7 @@ MPQ and brought to the sample's rate; the control is the same search with anothe
 | 28 sounds alone, both rates | correlation 0.931 to 1.000 (the control 0.18 at most), heard about 1 ms after the frame |
 | Volume | 6 dB under the original (the headroom); -1280 gives 20 dB less; pan all the way, 21 dB less on the far side |
 | Music | correlation 1.000 (control 0.11 at most), -6 dB, starting 0.02 s after it was asked for, the same lag 4 s later |
-| Music restarted | heard again after `sound_level()` and after a read of the program's own (the latter 0.05 s after) |
+| Music restarted | heard again after `sound_level()` and after a read of the program's own that it wasn't told of (the latter 0.05 s after) |
 | `sound_tick`, mean / worst | 29 to 47 us / 0.39 ms; 0.72 ms in the phase with the program's read and the restart |
 | `sound_play`, `sound_monster`, worst | 0.12 ms |
 | `sound_start`; `sound_level` with 4 kinds, with 8 | 1.6 s; 1.2 s, 1.5 s (the emulator's drive) |
@@ -67,6 +67,26 @@ and compared by `B=build-snd py -3.14t -u -I tests/sound/game.py`, 27-12-2026:
   recording can't tell from not played.
 - Music: 0.955 against the dungeon's track, starting 0.02 s after it was asked for (the control 0.04).
 - No sample at full scale: the peak is 0.82.
+
+## Across a read of the disc
+
+The hero's other weapon is another file, read in the middle of the game (`HeroLookCheck()`, `game/scene.cpp`), and the read takes the
+drive from the music. `sound_disc_take()` before it keeps the place, `sound_disc_give()` after it plays the rest of the track from there,
+and `sound_tick()` has the whole track repeat after that once the drive plays (Janus's `cd_block_cdda_place_*()`,
+https://github.com/cheviman/saturn-fullset/issues/1092). A read that the sound wasn't told of still has the track start over, within a second.
+
+`tests/sound/goes_on.py` over a `play` disc that changes the sword twice in the town (`tests/play/wear2.txt`), 27-12-2026, each place
+compared with the track's own samples:
+
+| | Now | Before (the control) |
+|---|---|---|
+| First change | cut at 3.74 s of the track, goes on 0.03 s from there | starts over |
+| Second change | cut at 10.85 s, goes on 0.02 s from there | starts over |
+| No music for | 0.64 s | 0.90 s |
+| The track's end | begins again 2.03 s after it | the same: the 2 s before the next track on the disc |
+
+//? The second play leaves the pickup where it is by bit 7 of the play mode, which no console has been asked: one that ignored it would
+start the track over.
 
 //? Not run on the console: the drive's times, the order of the CD's channels and the SCSP's handling of the FNS bits a negative
 octave shifts out (at first 8,000 Hz, FNS 462, played at 7,967 in chevoz; the packer uses FNS 464, 8,010 Hz, which has none).
