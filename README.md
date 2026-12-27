@@ -1,0 +1,207 @@
+# diablo-saturn
+
+Diablo on the Sega Saturn, from DevilutionX's game logic, with Janus for the picture, the loading and the sound. Started on
+26-12-2026. The shareware's part (the town, levels 1 and 2, the warrior) can be played with the pad on the `play` disc; what of it has
+been seen running, and where, is in "The played game". The discs before it are measurements: `measure` (the picture alone, `src/main.c`),
+`logic` (the game's logic alone, `logic/`) and `game` (both), and `title` is the title screen by itself.
+
+DevilutionX's licence (Sustainable Use License 1.0) allows only free, non-commercial distribution. The game's data is never in
+each player brings their own `DIABDAT.MPQ` (here, the shareware's `spawn.mpq`). `LICENSE.md` is
+DevilutionX's, whose terms go with every copy; `patches/` is what is changed of its files. brings their own `DIABDAT.MPQ` (here, the shareware's `spawn.mpq`).
+
+## How the picture is made
+
+- **Floor and walls:** NBG0, 8x8 cells of 256 colours, a ring of 704x352 dots in VRAM-A. Only the 32x16 parts that come in at an
+  edge are drawn, before the view reaches them.
+- **Light:** a cell's palette, one of 8, is its light level. A change writes names, not dots.
+- **Characters:** VDP1 sprites. The CPU takes each frame out of its CL2 through the light's table and cuts it by the walls in
+  front. Both SH-2 share them. A picture changes 20 times a second, the game's rate; the scroll goes at 60.
+- **Panel:** NBG1, the original art at its size.
+
+## Measured
+
+In the emulator, 480 fields a phase, `spawn.mpq`'s Skeleton King map (`sklkng1.dun`). `notes/*.sci` has each run.
+
+| | 9 characters | 14 characters (19 at most) |
+|---|---|---|
+| Master CPU, mean of a 16.7 ms field, second run | 6.8 ms | 9.0 ms |
+| VDP1 drawing, worst | 1.5 ms | 2.5 ms |
+
+**60 fps is not reached yet.** The mean fits, the peaks don't: 480 pictures took 508 and 509 fields in the second run, some 8 of the
+extra ones the timing's own, the other 20 the light's changes, 12.3 ms each. Spreading the change over 4 fields was worse
+(`notes/third-run.sci`: 534 and 553 fields, and the change 21.6 ms in all), so it is back in one field.
+//? Why each quarter took 5.4 ms and not 3: maybe the writes to VRAM wait more during the display. Those fields are also the ones
+where a strip starts. To try: only the names whose level changes, on the slave, away from the strips.
+
+Memory of a full level (`tools/memory.py`): monsters 3.0 to 4.3 MB as they are, 1.5 to 2.5 MB packed by direction; the hero with
+one weapon 1.6 MB, packed 1.0; the objects 0.2 and the spells found 0.65, packed. The level's blocks: 0.74 MB (cathedral).
+
+## The game's logic
+
+DevilutionX's own C++ (commit 7215ce7), compiled for the SH-2 with no SDL, Lua, network or `std::format`: `logic/`, the `logic` disc.
+Level 4 of the cathedral, seed 0x1234567, and the game's own ticks, 20 a second: there are 50 ms for each. `logic/main.cpp` sums the
+monsters', the hero's and the random numbers' state every 40 ticks, and the 12 sums are the same as the same code's on a PC
+(`logic/pc.sh`).
+
+| A tick, in the emulator | Original, -Os: mean / worst | `patches/logic-fast.patch`, -O2 where it counts: mean / worst |
+|---|---|---|
+| The level as made, 150 monsters | 22.5 / 57.7 ms | 8.1 / 16.2 ms |
+| 200 monsters, 40 around the hero | 62.6 / 647 ms | 9.0 / 48.1 ms, one tick of 200 over 25 ms |
+| 200 monsters, all awake (it doesn't happen) | 108.6 / 631 ms | 13.0 / 29.3 ms |
+
+The patch changes no result, only the way to it:
+
+- **The path finder** looked for each tile in a table of lists, asked what stands on it up to 8 times, and went through everything within
+  25 steps when the hero had a crowd around. Now it is a grid, each tile is asked once, and a hero with no free tile beside is seen at
+  once. A monster's search also stops at the first tile that can't be on a path of 25 steps or fewer: the slowest tick was four of them,
+  2,726 tiles gone through before and 589 now. `tests/path_same.sh`: 120,000 random paths, all the same step by step.
+- **A monster's choice of enemy** went through every other monster looking for a golem. With no golem about it doesn't.
+- **The hero's walk tags** were cleaned by asking whose each of the 12,544 tiles is, 17 ms a time. Now it reads four at once.
+
+Memory (Janus and the libraries included): in high work RAM 535 KB of code, 24 KB of constants, 398 KB of state and 64 KB of stack; in low,
+91 KB of constants and 210 KB of heap. High work RAM ends with some 8 KB free. A monster is 96 bytes, 200 are 19 KB.
+
+## The two together
+
+The `game` disc: level 4 made by the game's generator, its monsters' state drawn as `scrollrt.cpp` does (`game/scene.cpp`), the level, its
+light and its characters by `game/view.c`. At most 100 monsters, 80 of the level's own and 20 put around the hero.
+
+- **The clock:** 20 ticks a second and a frame every 2 fields; what walks is drawn on its way between two ticks. While the slave SH-2 makes
+  a frame's pictures, the master runs the tick the next one needs.
+- **The art** is in the cartridge, each frame packed by itself (Huffman, `tools/packart.py`, `notes/art-format.md`): the
+  shareware's come to 3.9 MB, 60 % of their size. Level 4 takes 3.85 of the 4 MB, the logic's files and the tiles' included.
+- **A picture is made again only when it is another one**: another frame, another light, or it moved with a wall in front. Until then
+  it stays in the VDP1's memory, which is given out in units of 1 KB.
+- **The monsters' sprites** are pointers to nothing in the logic. The disc gives the game stand-ins from whose address come the kind, the
+  animation and the direction, so the game's own code chooses each picture, a corpse's too.
+- **A door that opens** is another number in `dPiece`: the tiles about the ring are compared with the ones it was drawn with.
+
+Measured in the emulator (`notes/game3.txt`, 26-12-2026; `game/view.c` and `game/scene.cpp` have changed since, and this disc has only been built again); the 12 sums are the PC's (`notes/s-pc100.txt`), so the picture changes nothing:
+
+| Scene, 10 s each but the last, 2 s | Frames a second | A tick: mean / worst | Frames in 2 fields | Things shown: mean / most |
+|---|---|---|---|---|
+| The level, 80 monsters, the hero walking | 29.7 | 6.5 / 15.0 ms | 293 of 297 | 5 / 6 |
+| 100 monsters, 20 around the hero | 29.3 | 9.2 / 22.3 ms | 281 of 293 | 17 / 18 |
+| The same, all awake | 29.4 | 9.3 / 21.8 ms | 56 of 58 | 17 / 17 |
+
+The master waits some 14 to 20 ms of each 33. Before the tick and the pictures went at once it was 26.3 in the second scene
+(`notes/game1.txt`). //? Which frames take a third field wasn't traced: the likely ones are where the hero turns back, and a column and a
+row of the ring come at once (23 ms at most), and the ones with the path finder's slowest ticks (22 ms).
+
+Memory left: 33 KB of high work RAM with a stack of 40 KB (the hero's setup needs 16 KB of it at once), some 220 KB of low.
+
+
+## The played game
+
+The `play` disc (`logic/play.cpp`): title, town with its people and shops, levels 1 and 2, the panel and the windows, sound, music from CD
+tracks, and the hero kept in the console's internal memory (1,568 bytes: the hero, the quests and the levels' seeds, on coming into the
+town and on the pause; a level begins anew after a load).
+
+| Pad | |
+|---|---|
+| Cross | walks, moves in the windows |
+| A | hits, talks, uses what is in front; in a shop, takes the line |
+| B | opens doors and chests, picks up; in a shop, goes back |
+| C | casts the spell that is chosen |
+| X / Y | drinks a life / mana potion of the belt |
+| Z / R | inventory / character |
+| L + Z, L + R, L + C | quests, spell book, spell to use |
+| START | pause; after dying, back to the town |
+
+- **The control:** the disc sends each change of the pad with its tick and a sum of the game's state every 100 ticks. The PC plays that same
+  text (`tests/play/replay.sh`) and has to give the same sums: the picture, the panel and the sound may change nothing.
+- **Memory:** level 1 with all of the shareware's kinds is 4.7 MB as packed, and the cartridge has 4. The tiles, the objects and the
+  monsters' animations that a level can't use are cut out as they are loaded: 3,969,024 bytes in the first run.
+- **Loading** shows the original's pictures and bar (`tools/packcut.py`), in the VDP1's memory, with none of the work RAM.
+
+- **Colour 254** can't be in a sprite: with the VDP2's 8 bit sprites it is the shadow code, and shows what is behind (it opened holes in
+  the inventory). The packers put the nearest colour in its place, in the lights' tables, the windows and the loading pictures.
+- **The seed** and a saved game's date are the console's clock, which Janus reads once `smpc_peripheral_init()` has run.
+
+| Checked | On the PC | In the emulator |
+|---|---|---|
+| The logic over 6,000 ticks of a recorded game | the 60 sums the same after each change | level 1 as made gives the PC's sum |
+| Level 1 in the 4 MB cartridge | by arithmetic (`tools/room.py`) | loads, 147 KB of heap left |
+| Panel, inventory, character, spell book, shop, pause | looked at, 15 screens | by pad, looked at |
+| Wearing an item | by pad, looked at | by pad, looked at; the game stops 0.9 s for the hero's other pictures |
+| From the town by the cathedral to levels 1 and 2 and back, 1,500 ticks | 15 sums | the same 15; 146 to 150 frames in 5 s |
+| A fight on level 2 with some 10 monsters around, death, back to the town, 1,500 ticks | 15 sums | the same 15; 139 to 149 frames in 5 s |
+| Stairs, items on the floor, arrows, potions, "You have died" | - | looked at |
+| Title, saving, the console off and on, CONTINUE | the save loads back the same | the hero of before, in the town |
+| Sound by itself (`tests/sound`, `notes/sound.md`) | - | 28 sounds, music, volume and sides against the originals |
+| Sound in that fight (`tests/sound/game.py`): 347 sounds asked for, of 25 kinds | - | 333 at the moment they were asked for (the control: 111); the other 14 each have another sound on top |
+
+- **The windows** are drawn into the VDP1's memory in one go: the inventory takes 215 ms, the character 141, the spell book 104, a shop
+  34 to 80, and closing one some 16. The game waits meanwhile: the inventory costs it some 10 fields.
+- **A level loads** in some 15 s, most of it the CD's: 2.6 to 3.7 MB are read.
+- **A read of the disc stops the music**, which then starts again from its beginning: so it does when the hero takes another weapon in the
+  dungeon, whose pictures are another file (https://github.com/cheviman/saturn-fullset/issues/1092). Dying no longer reads.
+
+Not done: splitting gold; items over monster level 16 have no picture of their own; one hero, no choice of class or name.
+
+## Not measured //?
+
+- **The console's memory times.** The disc reads 32 KB of low work RAM and of the cartridge faster than of high work RAM (767 us
+  against 1,325), which can't be: the emulator doesn't charge those reads. The real figures are higher.
+- **The logic with more than one level and hero:** one cathedral level, a warrior, no spells cast and no golem.
+- The art of the levels and classes the shareware doesn't have.
+- The light through the walls. In the `measure` disc it is the distance to the hero; `game` has the game's own. In both a wall takes the light of the cell it is drawn on; in the
+  game it takes its tile's.
+- One run of the first disc ended in an emulator error between frames 1300 and 1500, and one of the `game` disc with code 8F as it began to
+  load the art. The same discs ran to the end when run again.
+- The picture against the original's, dot by dot: it has been looked at, not compared.
+
+## Next
+
+0. The light's change cheaper (above), for the 60.
+1. The hero's pictures with another weapon without stopping the game (0.9 s), and the music going on after it (saturn-fullset#1092).
+2. The hero through a wall in front isn't drawn.
+3. The `play` disc on the console, for the cartridge's and low work RAM's real cost.
+
+## Steps
+
+Before all: `upstream/`, `data/`, `out/` and the discs aren't in the repository. The tools expect Janus and the emulator's checks of the
+other projects beside this folder (`D:/vs-cheviman`), whose paths are written in them.
+
+	git clone https://github.com/diasurgical/devilutionx upstream/devilutionx
+	git -C upstream/devilutionx checkout 7215ce74272650e14a5250b7ab42360d8629c010
+	(the shareware's spawn.mpq goes in data/)
+	py -3.14t -I tools/mpq.py data/spawn.mpq upstream/devilutionx data/spawn
+
+The logic:
+
+	py -3.14t tools/packlogic.py upstream/devilutionx data/spawn data/disc/LOGIC.BIN
+	py -3.14t tools/make_fast.py
+	B=build-hot sh tools/disc.sh logic_disc -DLOGIC_FAST=ON -DLOGIC_HOT=-O2
+	B=build-hot DISC=logic py -3.14t -u tools/crash.py 9000 <name> --sci-until END
+	wsl -e sh -c "FAST=1 sh logic/pc.sh; ~/diablo-logic-fast/logic_pc data/disc/LOGIC.BIN"
+
+Both, after the logic's first two and the picture's first:
+
+	py -3.14t -I tools/packart.py data/spawn upstream/devilutionx data/disc/art
+	B=build-game sh tools/disc.sh game_disc -DLOGIC_FAST=ON -DLOGIC_HOT=-O2
+	B=build-game DISC=game py -3.14t -u tools/crash.py 3700 <name> --sci-until END
+
+The played game, after the above:
+
+	py -3.14t tools/make_play.py && py -3.14t tools/make_ui.py
+	LEVEL=0 sh logic/ui-pc.sh	(in WSL: packui.py takes a picture that it makes)
+	py -3.14t -I tools/packtitle.py
+	py -3.14t tools/packui.py
+	py -3.14t -I tools/packsound.py data/spawn.mpq upstream/devilutionx data/disc/sound
+	py -3.14t -I tools/packcut.py data/spawn data/disc
+	B=build-pad sh tools/disc.sh play_disc -DPLAY_UI=ON
+	mkdir -p out/pads && py -3.14t -I tools/pads.py tests/play/hunt.txt 1500 out/pads/PADS.BIN
+	B=build-play sh tools/disc.sh play_disc -DPLAY_UI=ON -DPLAY_LEVEL=2 -DPLAY_PADS=out/pads/PADS.BIN	(plays the fight by itself)
+
+Its control, in WSL, and its runs in the emulator, whose text goes to the first:
+
+	wsl -e sh tests/play/replay.sh
+	sh tests/play/drive-pad.sh	(also drive-save.sh, drive-walk.sh, drive-hunt.sh)
+
+The picture:
+
+	py -3.14t tools/pack.py data/spawn data/disc
+	cmake -S . -B build -G Ninja --toolchain <Janus>/share/janus/cmake/sh2eb-elf.cmake -DJanus_DIR=<Janus>/share/janus/cmake
+	cmake --build build
+	py -3.14t tools/crash.py 2700 <name> --sci-until END

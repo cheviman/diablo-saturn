@@ -1,0 +1,12 @@
+data/
+build*/
+build-*.txt
+out/
+upstream/
+# Made by tools/make_fast.py, make_play.py and make_ui.py; the difference is in patches/.
+patched/
+patched-play/
+__pycache__/
+*.pyc
+*.mpq
+*.MPQ

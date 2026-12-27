@@ -1,0 +1,114 @@
+/**
+ *    Name:         view.h
+ *    Description:  The game's picture at 640 x 448: the level as a plane of the VDP2 with its light in the cells' palettes, and what
+ *                  stands on it as VDP1 sprites cut by the walls in front. It is told the level's tables and, each frame, what to
+ *                  show and where; it knows nothing of the game.
+ *    Version:      0.1.0
+ *    Created:      26-12-2026
+ *    Author:       Sebastian Toyos
+ */
+#pragma once
+
+#include <stdint.h>
+
+#include "art.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define VIEW_MAP		112	/* tiles a side; the tables are by x and then by y, the game's own */
+#define VIEW_LEVELS		8
+#define VIEW_COLOURS		256
+#define VIEW_DARK		(VIEW_LEVELS - 1)
+#define VIEW_THINGS		72
+#define VIEW_NUMBERS		1536
+/* A tile's light in the game is 0 to 15, 15 the darkest. */
+#define VIEW_LEVEL(light)	((light) >> 1)
+#define VIEW_WINDOW_HEIGHT	352
+#define VIEW_PANEL_ROWS		18
+
+/* What stands on a tile. The number tells a frame's from the last one's: two things at once can't have the same. */
+typedef struct view_thing {
+	const art_t *art;
+	const art_animation_t *animation;
+	const art_frame_t *frame;
+	const uint8_t *table;		/* its colours, VIEW_COLOURS of them */
+	int16_t left, top;		/* its tile's box in the plane, on the way included */
+	uint16_t number;
+	uint16_t order;			/* from the back to the front */
+	uint8_t x, y;			/* the tile, for the walls in front */
+} view_thing_t;
+
+typedef struct view_map {
+	const uint16_t *pieces;
+	const uint8_t *light;
+	const int8_t *specials;		/* the arch or the tree on a tile, from 1, or 0 */
+	const int8_t *rooms;		/* the room a tile is of, */
+	const bool *rooms_open;		/* and by room whether what is behind its walls is seen through them, */
+	const uint8_t *properties;	/* where a piece's own bits say that it is one of those walls */
+	uint8_t property_open;
+	bool town;			/* the specials are drawn after the two rows of tiles that follow */
+	uint32_t blocks_room;		/* the bytes of blocks that may go to low work RAM */
+	uint16_t later_first, later_last;	/* the pieces that the map may have later, an open door's: their blocks are kept too */
+} view_map_t;
+
+/* What the last frames cost, in microseconds. */
+typedef enum { VIEW_RING, VIEW_LIGHT, VIEW_PICTURES, VIEW_WAIT, VIEW_LIST, VIEW_DECODE, VIEW_CUT, VIEW_LOAD, VIEW_FIGURES } view_figure_t;
+
+typedef struct view_figures {
+	struct {
+		uint32_t sum, count, worst;
+	} times[VIEW_FIGURES];
+	uint32_t frames, things, things_worst, pictures, pictures_worst, dots, no_room, parts, parts_late, names;
+	uint32_t fields[8];		/* frames by how many fields each was on the screen */
+	uint32_t units_worst;		/* of the characters' memory, 1 KB each */
+} view_figures_t;
+
+extern view_figures_t view_figures;
+extern volatile uint32_t view_fields;
+
+/* A level's .TIL already in memory. The blocks of the pieces the map has go to low work RAM, as far as there is room; the ones that don't
+ * fit, and those of later_first to later_last, are packed at the file's start, and the rest of the file is free after. Returns the bytes
+ * that are still used. */
+extern uint32_t view_tiles_open(uint8_t *tiles, const view_map_t *map);
+/* Then, the level's SCREEN*.BIN already in memory: it is only copied from, and its place is free after. */
+extern void view_start(const uint8_t *screen);
+/* The level goes: only the panel stays on the screen, and nothing of what view_start() was given is read any more. */
+extern void view_stop(void);
+/* The plain colours' tables, VIEW_LEVELS of them. */
+extern const uint8_t *view_lights(void);
+/* A tile's box in the plane. */
+extern int32_t view_left(int32_t x, int32_t y);
+extern int32_t view_top(int32_t x, int32_t y);
+/* The view's middle, in the plane. */
+extern void view_camera_set(int32_t x, int32_t y);
+/* The game has run: pieces and lights may be others. */
+extern void view_map_changed(void);
+/* A place for the next frame's thing, NULL when there is no more. */
+extern view_thing_t *view_thing_add(void);
+/* Starts the frame: the slave takes its pictures, and the level is drawn. Until its end the things and the map's pieces are read, but
+ * the game may run: a door that opens meanwhile is the next frame's. */
+extern void view_frame_start(void);
+/* Finishes it with the slave and shows it, two fields after the last one at the soonest. */
+extern void view_frame_end(void);
+/* The pictures of thing `number` were made from bytes that are others now. */
+extern void view_pictures_drop(uint32_t number);
+extern void view_text(uint32_t column, uint32_t row, const char *text);
+/* The panel, a plane of 640 x 144 dots whose first 16 lines are the view's last: the cells whose bit is set, bit x of row y. */
+extern void view_panel_put(const uint8_t *dots, const uint32_t cells[VIEW_PANEL_ROWS][3]);
+/* The picture of a level's loading, a CUTn.BIN (tools/packcut.py), over the whole screen, after view_stop: `file` is only copied from.
+ * It stays there, view_start included, until view_cut_end. Whatever was in the window is lost. */
+extern void view_cut(const uint8_t *file);
+/* Its bar, up to `part` of `whole`. */
+extern void view_cut_bar(uint32_t part, uint32_t whole);
+/* The panel is seen again, and the map with the next frame. Nothing if there was no picture. */
+extern void view_cut_end(void);
+/* The window over the view and the panel's first 32 lines, a plane of 640 x VIEW_WINDOW_HEIGHT dots in the VDP1's memory where dot 0 is
+ * clear, and the part of it that is shown: w = 0, none. */
+extern uint8_t *view_window_dots(void);
+extern void view_window_set(int32_t x, int32_t y, int32_t w, int32_t h);
+
+#ifdef __cplusplus
+}
+#endif

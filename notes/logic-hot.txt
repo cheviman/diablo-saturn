@@ -1,0 +1,61 @@
+sizes: monster 96, player 16436, item 280, object 84, missile 156
+tables: 2917557 us, heap 190526
+no file: data\inv\objcurs2.clx
+level: 2953879 us, heap 209882
+the hero: tile 81,50 mode 0 active 1 level 4-1 walk frames 8, solid 0
+sum level 0 7c9f3530
+sum as-made 40 bfe14d3a
+sum as-made 80 c88a470d
+sum as-made 120 6ec96f01
+sum as-made 160 a043d13d
+sum as-made 200 0042461a
+as-made: tick mean 9931 us, worst 32188 us, over 25 ms 23 of 200
+  the hero: 4 paths, 23 tiles
+  messages: mean 21 us, worst 24 us
+  players: mean 2258 us, worst 17617 us
+  monsters: mean 3801 us, worst 4213 us
+  objects: mean 425 us, worst 455 us
+  missiles: mean 16 us, worst 39 us
+  items: mean 16 us, worst 22 us
+  light: mean 2628 us, worst 3239 us
+  vision: mean 757 us, worst 7148 us
+  rest: mean 6 us, worst 10 us
+monsters: 150 of the level's, 200 now, 8 kinds
+  200, tick 28: 67305 us
+  200, tick 32: 161087 us
+sum 200 40 2268f1c3
+sum 200 80 ba7518ed
+sum 200 120 fed02c47
+  200, tick 129: 50021 us
+  200, tick 151: 50131 us
+sum 200 160 46f93d6a
+  200, tick 191: 50275 us
+sum 200 200 8ce80c99
+200: tick mean 13495 us, worst 161087 us, over 25 ms 42 of 200
+  the hero: 0 paths, 2 tiles
+  messages: mean 21 us, worst 46 us
+  players: mean 2472 us, worst 51942 us
+  monsters: mean 7639 us, worst 133925 us
+  objects: mean 425 us, worst 450 us
+  missiles: mean 623 us, worst 17579 us
+  items: mean 16 us, worst 18 us
+  light: mean 915 us, worst 3236 us
+  vision: mean 1375 us, worst 6006 us
+  rest: mean 6 us, worst 10 us
+  all-awake, tick 2: 53510 us
+sum all-awake 40 13987194
+all-awake: tick mean 17072 us, worst 53510 us, over 25 ms 9 of 40
+  the hero: 0 paths, 0 tiles
+  messages: mean 21 us, worst 24 us
+  players: mean 1088 us, worst 17445 us
+  monsters: mean 12899 us, worst 43551 us
+  objects: mean 425 us, worst 450 us
+  missiles: mean 542 us, worst 17503 us
+  items: mean 16 us, worst 16 us
+  light: mean 723 us, worst 3216 us
+  vision: mean 1349 us, worst 5999 us
+  rest: mean 6 us, worst 10 us
+heap 210210
+END
+END
+

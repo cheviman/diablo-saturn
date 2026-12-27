@@ -1,0 +1,342 @@
+--- a/Source/diablo.cpp
++++ b/Source/diablo.cpp
+@@ -142,6 +142,8 @@
+ #include <gperftools/heap-profiler.h>
+ #endif
+ 
++#include "platform.h"
++
+ namespace devilution {
+ 
+ Point MousePosition;
+@@ -1395,6 +1397,18 @@
+ 
+ std::expected<void, std::string> LoadLvlGFX()
+ {
++	if (HeadlessMode) {
++		const char *path = "levels\\l1data\\l1.til";
++		switch (leveltype) {
++		case DTYPE_TOWN: path = "levels\\towndata\\town.til"; break;
++		case DTYPE_CATACOMBS: path = "levels\\l2data\\l2.til"; break;
++		case DTYPE_CAVES: path = "levels\\l3data\\l3.til"; break;
++		case DTYPE_HELL: path = "levels\\l4data\\l4.til"; break;
++		default: break;
++		}
++		ASSIGN_OR_RETURN(pMegaTiles, LoadFileInMemWithStatus<MegaTile>(path));
++		return {};
++	}
+ 	assert(pDungeonCels == nullptr);
+ 	constexpr int SpecialCelWidth = 64;
+ 
+@@ -3374,6 +3388,7 @@
+ 	RETURN_IF_ERROR(LoadSetMap());
+ 	IncProgress();
+ 	RETURN_IF_ERROR(GetLevelMTypes());
++	logic_kinds_ready();
+ 	IncProgress();
+ 	InitGolems();
+ 	RETURN_IF_ERROR(InitMonsters());
+@@ -3431,6 +3446,7 @@
+ 
+ 	if (leveltype != DTYPE_TOWN) {
+ 		RETURN_IF_ERROR(GetLevelMTypes());
++		logic_kinds_ready();
+ 		InitThemes();
+ 		if (!HeadlessMode)
+ 			RETURN_IF_ERROR(LoadAllGFX());
+@@ -3516,14 +3532,14 @@
+ 
+ 	IncProgress();
+ 
+-	RETURN_IF_ERROR(LoadTrns());
++	if (!HeadlessMode)
++		RETURN_IF_ERROR(LoadTrns());
+ 	MakeLightTable();
+ 	RETURN_IF_ERROR(LoadLevelSOLData());
+ 
+ 	IncProgress();
+ 
+ 	RETURN_IF_ERROR(LoadLvlGFX());
+-	SetDungeonMicros(pDungeonCels, MicroTileLen);
+ 	ClearClxDrawCache();
+ 
+ 	IncProgress();
+@@ -3542,7 +3558,10 @@
+ 
+ 	IncProgress();
+ 
+-	InitAutomap();
++	if (!HeadlessMode)
++		InitAutomap();
++	else
++		memset(AutomapView, 0, sizeof(AutomapView));
+ 
+ 	if (leveltype != DTYPE_TOWN && lvldir != ENTRY_LOAD) {
+ 		InitLighting();
+--- a/Source/towners.cpp
++++ b/Source/towners.cpp
+@@ -114,8 +114,11 @@
+ void LoadTownerAnimations(Towner &towner, const char *path, int frames, int delay)
+ {
+ 	towner.ownedAnim = std::nullopt;
+-	towner.ownedAnim = LoadCel(path, towner._tAnimWidth);
+-	NewTownerAnim(towner, *towner.ownedAnim, frames, delay);
++	towner.anim = std::nullopt;
++	towner._tAnimLen = frames;
++	towner._tAnimFrame = 0;
++	towner._tAnimCnt = 0;
++	towner._tAnimDelay = delay;
+ }
+ 
+ /**
+@@ -158,7 +161,7 @@
+ 	towner._tAnimWidth = entry.animWidth;
+ 	towner.animOrder = {};
+ 
+-	NewTownerAnim(towner, (*CowSprites)[static_cast<size_t>(entry.direction)], 12, 3);
++	LoadTownerAnimations(towner, nullptr, 12, 3);
+ 	towner._tAnimFrame = GenerateRnd(11);
+ 
+ 	const Point position = entry.position;
+@@ -925,7 +928,6 @@
+ 		TownerLongNames.try_emplace(entry.type, entry.name);
+ 	}
+ 
+-	CowSprites.emplace(LoadCelSheet("towners\\animals\\cow", 128));
+ 
+ 	// Entries must outlive the towners: Towner::name may point into them.
+ 	ActiveTownerEntries = ResolveTownerEntries(GetCurrentTownConfig());
+--- a/Source/loadsave.cpp
++++ b/Source/loadsave.cpp
+@@ -46,6 +46,9 @@
+ #include "utils/language.h"
+ #include "utils/status_macros.hpp"
+ 
++#include "platform.h"
++#include "store.h"
++
+ namespace devilution {
+ 
+ bool gbIsHellfireSaveGame;
+@@ -98,9 +101,9 @@
+ }
+ 
+ class LoadHelper {
+-	std::unique_ptr<std::byte[]> m_buffer_;
++	const std::byte *m_buffer_;
+ 	size_t m_cur_ = 0;
+-	size_t m_size_;
++	size_t m_size_ = 0;
+ 
+ 	template <class T>
+ 	T Next()
+@@ -119,10 +122,7 @@
+ public:
+ 	LoadHelper(std::optional<SaveReader> archive, const char *szFileName)
+ 	{
+-		if (archive)
+-			m_buffer_ = ReadArchive(*archive, szFileName, &m_size_);
+-		else
+-			m_buffer_ = nullptr;
++		m_buffer_ = reinterpret_cast<const std::byte *>(StoreRead(szFileName, &m_size_));
+ 	}
+ 
+ 	bool IsValid(size_t size = 1)
+@@ -190,7 +190,7 @@
+ class SaveHelper {
+ 	SaveWriter &m_mpqWriter;
+ 	const char *m_szFileName_;
+-	std::unique_ptr<std::byte[]> m_buffer_;
++	std::byte *m_buffer_;
+ 	size_t m_cur_ = 0;
+ 	size_t m_capacity_;
+ 
+@@ -198,7 +198,7 @@
+ 	SaveHelper(SaveWriter &mpqWriter, const char *szFileName, size_t bufferLen)
+ 	    : m_mpqWriter(mpqWriter)
+ 	    , m_szFileName_(szFileName)
+-	    , m_buffer_(new std::byte[codec_get_encoded_len(bufferLen)])
++	    , m_buffer_(reinterpret_cast<std::byte *>(platform_scratch(bufferLen)))
+ 	    , m_capacity_(bufferLen)
+ 	{
+ 	}
+@@ -249,10 +249,7 @@
+ 
+ 	~SaveHelper()
+ 	{
+-		const auto encodedLen = codec_get_encoded_len(m_cur_);
+-		const char *const password = pfile_get_password();
+-		codec_encode(m_buffer_.get(), m_cur_, encodedLen, password);
+-		m_mpqWriter.WriteFile(m_szFileName_, m_buffer_.get(), encodedLen);
++		StoreWrite(m_szFileName_, reinterpret_cast<const uint8_t *>(m_buffer_), m_cur_);
+ 	}
+ };
+ 
+@@ -1951,7 +1948,7 @@
+ 	DoUnVision(myPlayer.position.tile, myPlayer._pLightRad); // fix for vision staying on the level
+ 
+ 	if (leveltype == DTYPE_TOWN)
+-		DungeonSeeds[0] = GenerateSeed();
++		DungeonSeeds[0] = SeedNext();
+ 
+ 	char szName[MaxMpqPathSize];
+ 	GetTempLevelNames(szName);
+--- a/Source/controls/plrctrls.cpp
++++ b/Source/controls/plrctrls.cpp
+@@ -57,6 +57,8 @@
+ #include "utils/sdl_compat.h"
+ #include "utils/str_cat.hpp"
+ 
++#include "pad.h"
++
+ namespace devilution {
+ 
+ GameActionType ControllerActionHeld = GameActionType_NONE;
+@@ -301,55 +303,64 @@
+ 	}
+ }
+ 
++/* The original searches the whole map with a list that takes memory for each tile, up to 25 steps, each time it is asked. This looks no
++ * further than the hero's light goes, in the same order, and not at all when no monster is that near. */
++constexpr int TargetReach = 12;
++constexpr int TargetSide = TargetReach * 2 + 1;
++
+ void FindMeleeTarget()
+ {
+-	bool visited[MAXDUNX][MAXDUNY] = { {} };
+-	int maxSteps = 25; // Max steps for FindPath is 25
++	struct SearchNode {
++		uint8_t x, y, steps;
++	};
++	static SearchNode queue[TargetSide * TargetSide];
++	uint32_t visited[TargetSide] = {};
++
++	const Player &myPlayer = *MyPlayer;
++	const Point start = myPlayer.position.future;
++
++	bool any = false;
++	for (size_t i = 0; i < ActiveMonsterCount && !any; i++) {
++		const Monster &monster = Monsters[ActiveMonsters[i]];
++		any = start.WalkingDistance(monster.position.tile) <= TargetReach && CanTargetMonster(monster);
++	}
++	if (!any)
++		return;
++
++	int maxSteps = TargetReach;
+ 	int rotations = 4;
+ 	bool canTalk = false;
+-
+-	struct SearchNode {
+-		int x, y;
+-		int steps;
+-	};
+-	std::list<SearchNode> queue;
+-
+-	const Player &myPlayer = *MyPlayer;
+-
+-	{
+-		const int startX = myPlayer.position.future.x;
+-		const int startY = myPlayer.position.future.y;
+-		visited[startX][startY] = true;
+-		queue.push_back({ startX, startY, 0 });
+-	}
+-
+-	while (!queue.empty()) {
+-		const SearchNode node = queue.front();
+-		queue.pop_front();
+-
++	size_t first = 0, last = 0;
++
++	visited[TargetReach] = 1U << TargetReach;
++	queue[last++] = { TargetReach, TargetReach, 0 };
++	while (first != last) {
++		const SearchNode node = queue[first++];
++		const Point from { start.x - TargetReach + node.x, start.y - TargetReach + node.y };
++
++		if (node.steps > maxSteps)
++			break;
+ 		for (auto pathDir : PathDirs) {
+-			const int dx = node.x + pathDir.deltaX;
+-			const int dy = node.y + pathDir.deltaY;
+-
+-			if (visited[dx][dy])
+-				continue; // already visisted
+-
+-			if (node.steps > maxSteps) {
+-				visited[dx][dy] = true;
++			const int column = node.x + pathDir.deltaX;
++			const int row = node.y + pathDir.deltaY;
++			const Point to { from.x + pathDir.deltaX, from.y + pathDir.deltaY };
++
++			if (static_cast<unsigned>(column) >= TargetSide || static_cast<unsigned>(row) >= TargetSide || !InDungeonBounds(to))
+ 				continue;
+-			}
+-
+-			if (!PosOkPlayer(myPlayer, { dx, dy })) {
+-				visited[dx][dy] = true;
+-
+-				if (dMonster[dx][dy] != 0) {
+-					const int mi = std::abs(dMonster[dx][dy]) - 1;
++			const uint32_t bit = 1U << column;
++			if ((visited[row] & bit) != 0)
++				continue;
++
++			if (!PosOkPlayer(myPlayer, to)) {
++				visited[row] |= bit;
++				if (dMonster[to.x][to.y] != 0) {
++					const int mi = std::abs(dMonster[to.x][to.y]) - 1;
+ 					const Monster &monster = Monsters[mi];
+ 					if (CanTargetMonster(monster)) {
+ 						const bool newCanTalk = CanTalkToMonst(monster);
+ 						if (pcursmonst != -1 && !canTalk && newCanTalk)
+ 							continue;
+-						const int newRotations = GetRotaryDistance({ dx, dy });
++						const int newRotations = GetRotaryDistance(to);
+ 						if (pcursmonst != -1 && canTalk == newCanTalk && rotations < newRotations)
+ 							continue;
+ 						rotations = newRotations;
+@@ -359,13 +370,11 @@
+ 							maxSteps = node.steps; // Monsters found, cap search to current steps
+ 					}
+ 				}
+-
+ 				continue;
+ 			}
+-
+-			if (CanStep({ node.x, node.y }, { dx, dy })) {
+-				queue.push_back({ dx, dy, node.steps + 1 });
+-				visited[dx][dy] = true;
++			if (CanStep(from, to)) {
++				visited[row] |= bit;
++				queue[last++] = { static_cast<uint8_t>(column), static_cast<uint8_t>(row), static_cast<uint8_t>(node.steps + 1) };
+ 			}
+ 		}
+ 	}
+@@ -499,8 +508,7 @@
+ bool IsStandingGround()
+ {
+ 	if (ControlMode == ControlTypes::Gamepad) {
+-		const ControllerButtonCombo standGroundCombo = GetOptions().Padmapper.ButtonComboForAction("StandGround");
+-		return StandToggle || IsControllerButtonComboPressed(standGroundCombo);
++		return StandToggle || PadStandGround();
+ 	}
+ #ifndef USE_SDL1
+ 	if (ControlMode == ControlTypes::VirtualGamepad) {
+@@ -1832,16 +1840,7 @@
+ 	if (!AutomapActive)
+ 		return;
+ 
+-	const auto &padmapper = GetOptions().Padmapper;
+-
+-	if (IsControllerButtonComboPressed(padmapper.ButtonComboForAction("AutomapMoveUp")))
+-		AutomapUp();
+-	if (IsControllerButtonComboPressed(padmapper.ButtonComboForAction("AutomapMoveDown")))
+-		AutomapDown();
+-	if (IsControllerButtonComboPressed(padmapper.ButtonComboForAction("AutomapMoveLeft")))
+-		AutomapLeft();
+-	if (IsControllerButtonComboPressed(padmapper.ButtonComboForAction("AutomapMoveRight")))
+-		AutomapRight();
++	// The map goes with the hero: the only stick is the one that walks.
+ }
+ 
+ void Movement(Player &player)

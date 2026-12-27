@@ -1,0 +1,55 @@
+sizes: monster 96, player 16436, item 280, object 84, missile 156
+tables: 2921545 us, heap 190526
+no file: data\inv\objcurs2.clx
+level: 2937826 us, heap 209882
+the hero: tile 81,50 mode 0 active 1 level 4-1 walk frames 8, solid 0
+sum level 0 7c9f3530
+sum as-made 40 bfe14d3a
+sum as-made 80 c88a470d
+sum as-made 120 6ec96f01
+sum as-made 160 a043d13d
+sum as-made 200 0042461a
+as-made: tick mean 8066 us, worst 16243 us, over 25 ms 0 of 200
+  the hero: 4 paths, 23 tiles
+  messages: mean 21 us, worst 28 us
+  players: mean 388 us, worst 1707 us
+  monsters: mean 3815 us, worst 4300 us
+  objects: mean 422 us, worst 447 us
+  missiles: mean 15 us, worst 30 us
+  items: mean 15 us, worst 16 us
+  light: mean 2628 us, worst 3252 us
+  vision: mean 753 us, worst 7122 us
+  rest: mean 5 us, worst 10 us
+monsters: 150 of the level's, 200 now, 8 kinds
+sum 200 40 2268f1c3
+sum 200 80 ba7518ed
+sum 200 120 fed02c47
+sum 200 160 46f93d6a
+sum 200 200 8ce80c99
+200: tick mean 8979 us, worst 48053 us, over 25 ms 1 of 200
+  the hero: 0 paths, 2 tiles
+  messages: mean 21 us, worst 36 us
+  players: mean 363 us, worst 4317 us
+  monsters: mean 5733 us, worst 36932 us
+  objects: mean 421 us, worst 442 us
+  missiles: mean 146 us, worst 1701 us
+  items: mean 16 us, worst 23 us
+  light: mean 915 us, worst 3237 us
+  vision: mean 1355 us, worst 5926 us
+  rest: mean 6 us, worst 14 us
+sum all-awake 40 13987194
+all-awake: tick mean 12974 us, worst 29261 us, over 25 ms 2 of 40
+  the hero: 0 paths, 0 tiles
+  messages: mean 21 us, worst 23 us
+  players: mean 248 us, worst 1528 us
+  monsters: mean 10065 us, worst 18024 us
+  objects: mean 422 us, worst 446 us
+  missiles: mean 143 us, worst 1632 us
+  items: mean 15 us, worst 16 us
+  light: mean 723 us, worst 3218 us
+  vision: mean 1328 us, worst 5907 us
+  rest: mean 5 us, worst 9 us
+heap 210210
+END
+END
+

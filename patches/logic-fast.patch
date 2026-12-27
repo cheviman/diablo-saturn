@@ -1,0 +1,425 @@
+--- a/Source/engine/path.cpp
++++ b/Source/engine/path.cpp
+@@ -36,84 +36,47 @@
+ 
+ constexpr size_t MaxPathNodes = 1024;
+ 
+-using NodeIndexType = uint16_t;
+ using CoordType = uint8_t;
+ using CostType = uint16_t;
+ using PointT = PointOf<CoordType>;
+ 
++/** The dungeon's side, dPlayer's and dMonster's: no path leaves it. */
++constexpr int GridSize = 112;
++
++/**
++ * A node of the heap with its whole order in two words, the smallest first: `cost` is f and then the heuristic, `tie` the
++ * step that isn't diagonal and then the coordinates.
++ */
+ struct FrontierNode {
+-	PointT position;
+-
+-	// Current best guess of the cost of the path to destination
+-	// if it goes through this node.
+-	CostType f;
++	uint32_t cost;
++	uint32_t tie;
+ };
+ 
+-struct ExploredNode {
+-	// Preceding node (needed to reconstruct the path at the end).
+-	PointT prev;
+-
+-	// The current lowest cost from start to this node (0 for the start node).
+-	CostType g;
++struct FrontierAfter {
++	bool operator()(const FrontierNode &a, const FrontierNode &b) const
++	{
++		return a.cost != b.cost ? a.cost > b.cost : a.tie > b.tie;
++	}
+ };
+ 
+-// A simple map with a fixed number of buckets and static storage.
+-class ExploredNodes {
+-	static const size_t NumBuckets = 64;
+-	static const size_t BucketCapacity = 3 * MaxPathNodes / NumBuckets;
+-	using Entry = std::pair<uint16_t, ExploredNode>;
+-	using Bucket = StaticVector<Entry, BucketCapacity>;
+-
+-public:
+-	using value_type = Entry;
+-	using iterator = value_type *;
+-	using const_iterator = const value_type *;
+-
+-	[[nodiscard]] const_iterator find(const PointT &point) const
+-	{
+-		const Bucket &b = bucket(point);
+-		const auto *const it = c_find_if(b, [r = repr(point)](const Entry &e) { return e.first == r; });
+-		if (it == b.end()) return nullptr;
+-		return it;
+-	}
+-	[[nodiscard]] iterator find(const PointT &point)
+-	{
+-		Bucket &b = bucket(point);
+-		auto *it = c_find_if(b, [r = repr(point)](const Entry &e) { return e.first == r; });
+-		if (it == b.end()) return nullptr;
+-		return it;
+-	}
+-
+-	// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+-	[[nodiscard]] const_iterator end() const { return nullptr; }
+-	// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+-	[[nodiscard]] iterator end() { return nullptr; }
+-
+-	void emplace(const PointT &point, const ExploredNode &exploredNode)
+-	{
+-		bucket(point).emplace_back(repr(point), exploredNode);
+-	}
+-
+-	[[nodiscard]] bool canInsert(const PointT &point) const
+-	{
+-		return bucket(point).size() < BucketCapacity;
+-	}
+-
+-private:
+-	[[nodiscard]] const Bucket &bucket(const PointT &point) const { return buckets_[bucketIndex(point)]; }
+-	[[nodiscard]] Bucket &bucket(const PointT &point) { return buckets_[bucketIndex(point)]; }
+-	[[nodiscard]] static size_t bucketIndex(const PointT &point)
+-	{
+-		return ((point.x & 0b111) << 3) | (point.y & 0b111);
+-	}
+-
+-	[[nodiscard]] static uint16_t repr(const PointT &point)
+-	{
+-		return (point.x << 8) | point.y;
+-	}
+-
+-	std::array<Bucket, NumBuckets> buckets_;
+-};
++/**
++ * What is known of each tile, one byte: the step it is reached by (an index in PathDirs, plus 1), or one of these. A tile
++ * costs one look here and not a search, and what stands on it is asked once in the whole path.
++ */
++constexpr uint8_t TileUnknown = 0;
++constexpr uint8_t TileStart = 9;
++constexpr uint8_t TileFree = 10;
++constexpr uint8_t TileBlocked = 11;
++
++uint8_t PathTiles[GridSize][GridSize];
++/** The lowest cost from the start to each tile that is reached. */
++CostType PathCosts[GridSize][GridSize];
++
++/**
++ * How many tiles a path may reach of those whose coordinates end in the same three bits. It is the capacity of the hash table
++ * this grid stands for: past it the original leaves a tile out, and so does this.
++ */
++constexpr uint8_t BucketCapacity = 3 * MaxPathNodes / 64;
+ 
+ bool IsDiagonalStep(const Point &a, const Point &b)
+ {
+@@ -152,27 +115,6 @@
+ 	return (diagSteps * PathDiagonalStepCost) + (axisAlignedSteps * PathAxisAlignedStepCost);
+ }
+ 
+-int ReconstructPath(const ExploredNodes &explored, PointT dest, int8_t *path, size_t maxPathLength)
+-{
+-	size_t len = 0;
+-	PointT cur = dest;
+-	while (true) {
+-		const auto *const it = explored.find(cur);
+-		if (it == explored.end()) app_fatal("Failed to reconstruct path");
+-		if (it->second.g == 0) break; // reached start
+-		if (len == maxPathLength) {
+-			// Path too long.
+-			len = 0;
+-			break;
+-		}
+-		path[len++] = GetPathDirection(it->second.prev, cur);
+-		cur = it->second.prev;
+-	}
+-	std::reverse(path, path + len);
+-	std::fill(path + len, path + maxPathLength, -1);
+-	return static_cast<int>(len);
+-}
+-
+ } // namespace
+ 
+ int8_t GetPathDirection(Point startPosition, Point destinationPosition)
+@@ -191,90 +133,121 @@
+ 		// Heuristic cost never underestimates the true cost, so we can give up early.
+ 		return 0;
+ 	}
+-
++	if (start.x >= GridSize || start.y >= GridSize || dest.x >= GridSize || dest.y >= GridSize) return 0;
++
++	// A destination with no free tile beside it (a hero with a crowd around) has no path. Said here it costs 8 looks; found by
++	// the search it costs every tile within reach of the start.
++	if (start != dest) {
++		bool open = false;
++		for (const DisplacementOf<int8_t> d : PathDirs) {
++			const int x = dest.x + d.deltaX;
++			const int y = dest.y + d.deltaY;
++			if (x < 0 || y < 0 || x >= GridSize || y >= GridSize) continue;
++			if ((x == start.x && y == start.y) || posOk(Point { x, y })) {
++				open = true;
++				break;
++			}
++		}
++		if (!open) return 0;
++	}
++
++	// Only the columns a path this long can reach are cleared.
++	{
++		const int reach = static_cast<int>(maxPathLength) + 2;
++		const int from = std::max(start.x - reach, 0);
++		const int to = std::min(start.x + reach + 1, GridSize);
++		std::fill(&PathTiles[from][0], &PathTiles[from][0] + ((to - from) * GridSize), TileUnknown);
++	}
++	std::array<uint8_t, 64> buckets {};
+ 	StaticVector<FrontierNode, MaxPathNodes> frontier;
+-	ExploredNodes explored;
+-	{
+-		frontier.emplace_back(FrontierNode { .position = start, .f = initialHeuristicCost });
+-		explored.emplace(start, ExploredNode { .prev = {}, .g = 0 });
+-	}
+-
+-	const auto frontierComparator = [&explored, &dest](const FrontierNode &a, const FrontierNode &b) {
+-		// We use heap functions from <algorithm> which form a max-heap.
+-		// We reverse the comparison sign here to get a min-heap.
+-		if (a.f != b.f) return a.f > b.f;
+-
+-		// For nodes with the same f-score, prefer the ones with lower
+-		// heuristic cost (likely to be closer to the goal).
+-		const CostType hA = GetHeuristicCost(a.position, dest);
+-		const CostType hB = GetHeuristicCost(b.position, dest);
+-		if (hA != hB) return hA > hB;
+-
+-		// Prefer diagonal steps first.
+-		const ExploredNode &aInfo = explored.find(a.position)->second;
+-		const ExploredNode &bInfo = explored.find(b.position)->second;
+-		const bool isDiagonalA = IsDiagonalStep(aInfo.prev, a.position);
+-		const bool isDiagonalB = IsDiagonalStep(bInfo.prev, b.position);
+-		if (isDiagonalA != isDiagonalB) return isDiagonalB;
+-
+-		// Finally, disambiguate by coordinate:
+-		if (a.position.x != b.position.x) return a.position.x > b.position.x;
+-		return a.position.y > b.position.y;
+-	};
++	const auto bucketOf = [&buckets](int x, int y) -> uint8_t & { return buckets[((x & 0b111) << 3) | (y & 0b111)]; };
++
++	frontier.emplace_back(FrontierNode { .cost = (static_cast<uint32_t>(initialHeuristicCost) << 16) | initialHeuristicCost,
++	    .tie = (static_cast<uint32_t>(start.x) << 8) | start.y });
++	PathTiles[start.x][start.y] = TileStart;
++	PathCosts[start.x][start.y] = 0;
++	bucketOf(start.x, start.y)++;
+ 
+ 	while (!frontier.empty()) {
+ 		const FrontierNode cur = frontier.front(); // argmin(node.f) for node in openSet
+-
+-		if (cur.position == destinationPosition) {
+-			return ReconstructPath(explored, cur.position, path, maxPathLength);
++		const int curX = (cur.tie >> 8) & 0xFF;
++		const int curY = cur.tie & 0xFF;
++
++		// Nodes come out from the least f up, and f never overestimates: past the cost of the longest path allowed, whatever is left
++		// would have more steps than it, and the answer is 0. Not for the player's own path: there "too long" and "none" differ in
++		// what they leave in the path, and the player keeps walking or stops by it.
++		if (maxPathLength < MaxPathLengthPlayer && (cur.cost >> 16) > PathDiagonalStepCost * maxPathLength) return 0;
++
++		if (curX == dest.x && curY == dest.y) {
++			size_t len = 0;
++			int x = curX;
++			int y = curY;
++			while (PathCosts[x][y] != 0) {
++				if (len == maxPathLength) {
++					// Path too long.
++					len = 0;
++					break;
++				}
++				const Displacement d = PathDirs[PathTiles[x][y] - 1];
++				path[len++] = GetPathDirection({ 0, 0 }, { d.deltaX, d.deltaY });
++				x -= d.deltaX;
++				y -= d.deltaY;
++			}
++			std::reverse(path, path + len);
++			std::fill(path + len, path + maxPathLength, -1);
++			return static_cast<int>(len);
+ 		}
+ 
+-		std::pop_heap(frontier.begin(), frontier.end(), frontierComparator);
++		std::pop_heap(frontier.begin(), frontier.end(), FrontierAfter {});
+ 		frontier.pop_back();
+-		const CostType curG = explored.find(cur.position)->second.g;
+-
+-		// Discard invalid nodes.
++		const CostType curG = PathCosts[curX][curY];
+ 
+ 		// If this node is already at the maximum number of steps, we can skip processing it.
+ 		// We don't keep track of the maximum number of steps, so we approximate it.
+ 		if (curG >= PathDiagonalStepCost * maxPathLength) continue;
+ 
+ 		// When we discover a better path to a node, we push the node to the heap
+-		// with the new `f` value even if the node is already in the heap.
+-		if (curG + GetHeuristicCost(cur.position, dest) > cur.f) continue;
+-
+-		for (const DisplacementOf<int8_t> d : PathDirs) {
+-			// We're using `uint8_t` for coordinates. Avoid underflow:
+-			if ((cur.position.x == 0 && d.deltaX < 0) || (cur.position.y == 0 && d.deltaY < 0)) continue;
+-			const PointT neighborPos = cur.position + d;
+-			const bool ok = posOk(neighborPos);
+-			if (ok) {
+-				if (!canStep(cur.position, neighborPos)) continue;
++		// with the new `f` value even if the node is already in the heap: the older one is discarded here.
++		if (curG + (cur.cost & 0xFFFF) > (cur.cost >> 16)) continue;
++
++		for (uint8_t dir = 0; dir < 8; dir++) {
++			const int x = curX + PathDirs[dir].deltaX;
++			const int y = curY + PathDirs[dir].deltaY;
++			if (x < 0 || y < 0 || x >= GridSize || y >= GridSize) continue;
++			uint8_t &tile = PathTiles[x][y];
++			if (tile == TileBlocked) continue;
++			// PathDirs has the four diagonal steps first.
++			const CostType g = curG + (dir < 4 ? PathDiagonalStepCost : PathAxisAlignedStepCost);
++			const bool reached = tile != TileUnknown && tile != TileFree;
++			// A tile already reached for less stays as it is, whatever the step would say.
++			if (reached && PathCosts[x][y] <= g) continue;
++
++			const PointT neighborPos { static_cast<CoordType>(x), static_cast<CoordType>(y) };
++			if (neighborPos == dest) {
++				// We allow targeting a non-walkable node if it is the destination.
++				if (posOk(neighborPos) && !canStep(Point { curX, curY }, neighborPos)) continue;
+ 			} else {
+-				// We allow targeting a non-walkable node if it is the destination.
+-				if (neighborPos != dest) continue;
+-			}
+-			const CostType g = curG + GetDistance(cur.position, neighborPos);
+-			if (curG >= PathDiagonalStepCost * maxPathLength) continue;
+-			bool improved = false;
+-			if (auto *it = explored.find(neighborPos); it == explored.end()) {
+-				if (explored.canInsert(neighborPos)) {
+-					explored.emplace(neighborPos, ExploredNode { .prev = cur.position, .g = g });
+-					improved = true;
++				if (tile == TileUnknown) {
++					if (!posOk(neighborPos)) {
++						tile = TileBlocked;
++						continue;
++					}
++					tile = TileFree;
+ 				}
+-			} else if (it->second.g > g) {
+-				it->second.prev = cur.position;
+-				it->second.g = g;
+-				improved = true;
+-			}
+-			if (improved) {
+-				const CostType f = g + GetHeuristicCost(neighborPos, dest);
+-				if (frontier.size() < MaxPathNodes) {
+-					// We always push the node to the heap, even if the same position already exists in it.
+-					// When popping from the heap, we discard invalid nodes by checking that `g + h <= f`.
+-					frontier.emplace_back(FrontierNode { .position = neighborPos, .f = f });
+-					std::push_heap(frontier.begin(), frontier.end(), frontierComparator);
+-				}
++				if (!canStep(Point { curX, curY }, neighborPos)) continue;
++			}
++			if (!reached) {
++				uint8_t &bucket = bucketOf(x, y);
++				if (bucket >= BucketCapacity) continue;
++				bucket++;
++			}
++			tile = dir + 1;
++			PathCosts[x][y] = g;
++			if (frontier.size() < MaxPathNodes) {
++				const CostType h = GetHeuristicCost(neighborPos, dest);
++				frontier.emplace_back(FrontierNode { .cost = (static_cast<uint32_t>(g + h) << 16) | h,
++				    .tie = (static_cast<uint32_t>(dir < 4 ? 0 : 1) << 16) | (static_cast<uint32_t>(x) << 8) | static_cast<uint32_t>(y) });
++				std::push_heap(frontier.begin(), frontier.end(), FrontierAfter {});
+ 			}
+ 		}
+ 	}
+--- a/Source/monster.cpp
++++ b/Source/monster.cpp
+@@ -676,6 +676,12 @@
+ 	return IsAnyOf(monster.ai, MonsterAIID::SkeletonRanged, MonsterAIID::GoatRanged, MonsterAIID::Succubus, MonsterAIID::LazarusSuccubus);
+ }
+ 
++/**
++ * Whether a monster on the player's side can be about. Only ProcessMonsters() looks, once a tick: nothing in its loop makes one,
++ * the spells that do are the players'. Everywhere else it stays true and UpdateEnemy() goes through every monster.
++ */
++bool MinionsAbout = true;
++
+ void UpdateEnemy(Monster &monster)
+ {
+ 	WorldTilePosition target;
+@@ -703,9 +709,14 @@
+ 			}
+ 		}
+ 	}
+-	for (size_t i = 0; i < ActiveMonsterCount; i++) {
++	// A monster that isn't a golem or berserk only ever takes a golem as its enemy: with none about, there is nobody to look at.
++	const bool onlyMinions = (monster.flags & (MFLAG_GOLEM | MFLAG_BERSERK)) == 0;
++	const size_t others = onlyMinions && !MinionsAbout ? 0 : ActiveMonsterCount;
++	for (size_t i = 0; i < others; i++) {
+ 		const unsigned monsterId = ActiveMonsters[i];
+ 		Monster &otherMonster = Monsters[monsterId];
++		if (onlyMinions && (otherMonster.flags & MFLAG_GOLEM) == 0)
++			continue;
+ 		if (&otherMonster == &monster)
+ 			continue;
+ 		if (otherMonster.hasNoLife())
+@@ -4268,6 +4279,11 @@
+ 	DeleteMonsterList();
+ 
+ 	assert(ActiveMonsterCount <= MaxMonsters);
++	MinionsAbout = false;
++	for (size_t i = 0; i < ActiveMonsterCount; i++) {
++		if ((Monsters[ActiveMonsters[i]].flags & MFLAG_GOLEM) != 0)
++			MinionsAbout = true;
++	}
+ 	for (size_t i = 0; i < ActiveMonsterCount; i++) {
+ 		Monster &monster = Monsters[ActiveMonsters[i]];
+ 		FollowTheLeader(monster);
+@@ -4341,6 +4357,7 @@
+ 			monster.animInfo.processAnimation((monster.flags & MFLAG_LOCK_ANIMATION) != 0);
+ 		}
+ 	}
++	MinionsAbout = true;
+ 
+ 	DeleteMonsterList();
+ }
+--- a/Source/player.cpp
++++ b/Source/player.cpp
+@@ -2586,10 +2586,18 @@
+  */
+ void FixPlrWalkTags(const Player &player)
+ {
+-	for (int y = 0; y < MAXDUNY; y++) {
+-		for (int x = 0; x < MAXDUNX; x++) {
+-			if (PlayerAtPosition({ x, y }) == &player)
+-				dPlayer[x][y] = 0;
++	// The map is nearly all zeros: four tiles are looked at in one read, and only one that isn't zero is asked whose it is.
++	static_assert(sizeof(dPlayer) == MAXDUNX * MAXDUNY && sizeof(dPlayer) % sizeof(uint32_t) == 0);
++	const int id = player.getId() + 1;
++	int8_t *tiles = &dPlayer[0][0];
++	for (size_t i = 0; i < sizeof(dPlayer); i += sizeof(uint32_t)) {
++		uint32_t four;
++		memcpy(&four, __builtin_assume_aligned(tiles + i, sizeof(uint32_t)), sizeof(four));
++		if (four == 0)
++			continue;
++		for (size_t j = i; j < i + sizeof(uint32_t); j++) {
++			if (tiles[j] == id || tiles[j] == -id)
++				tiles[j] = 0;
+ 		}
+ 	}
+ 	MarkWalkabilityChanged();
+--- a/Source/levels/dun_tile_data.cpp
++++ b/Source/levels/dun_tile_data.cpp
+@@ -58,7 +58,7 @@
+ uint8_t dLight[MAXDUNX][MAXDUNY];
+ uint8_t dPreLight[MAXDUNX][MAXDUNY];
+ DungeonFlag dFlags[MAXDUNX][MAXDUNY];
+-int8_t dPlayer[MAXDUNX][MAXDUNY];
++alignas(uint32_t) int8_t dPlayer[MAXDUNX][MAXDUNY]; // FixPlrWalkTags() reads it four tiles at a time
+ int16_t dMonster[MAXDUNX][MAXDUNY];
+ int8_t dCorpse[MAXDUNX][MAXDUNY];
+ int8_t dObject[MAXDUNX][MAXDUNY];

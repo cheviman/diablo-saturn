@@ -1,0 +1,53 @@
+2 shot 1
+3 life 45
+3 mana 30
+5 shot 2
+6 life 100
+6 mana 100
+7 inv
+9 hover 17
+12 shot 3
+13 close
+14 points 5
+14 char
+17 shot 4
+18 close
+19 spells
+20 book
+23 shot 5
+24 close
+25 quest 2
+25 quest 6
+26 quests
+28 shot 6
+29 close
+30 store 3
+33 shot 7
+34 close
+35 qtext 1
+200 shot 8
+201 close
+202 inv
+203 hover 47
+206 shot 9
+207 close
+208 spelllist
+211 shot 10
+212 close
+213 msg 1
+215 shot 11
+216 wear 3
+220 shot 12
+300 die
+303 shot 13
+304 alive
+305 life 100
+305 mana 100
+306 pause
+309 shot 15
+310 close
+311 inv
+311 take
+313 hover 30
+316 shot 14
+317 close

@@ -1,0 +1,537 @@
+--- a/Source/engine/load_clx.cpp
++++ b/Source/engine/load_clx.cpp
+@@ -7,11 +7,19 @@
+ #include "appfat.h"
+ #include "engine/assets.hpp"
+ #include "engine/load_file.hpp"
++#ifdef DIABLO_UI
++#include "ui.h"
++#endif
+ 
+ namespace devilution {
+ 
+ OptionalOwnedClxSpriteListOrSheet LoadOptionalClxListOrSheet(const char *path)
+ {
++#ifdef DIABLO_UI
++	size_t inPlace;
++	if (const uint8_t *found = ui_file(path, &inPlace))
++		return OwnedClxSpriteListOrSheet::FromBuffer(std::unique_ptr<uint8_t[]>(const_cast<uint8_t *>(found)), inPlace);
++#endif
+ 	AssetRef ref = FindAsset(path);
+ 	if (!ref.ok())
+ 		return std::nullopt;
+@@ -27,6 +35,11 @@
+ 
+ std::expected<OwnedClxSpriteListOrSheet, std::string> LoadClxListOrSheetWithStatus(const char *path)
+ {
++#ifdef DIABLO_UI
++	size_t inPlace;
++	if (const uint8_t *found = ui_file(path, &inPlace))
++		return OwnedClxSpriteListOrSheet::FromBuffer(std::unique_ptr<uint8_t[]>(const_cast<uint8_t *>(found)), inPlace);
++#endif
+ 	size_t size;
+ 	std::expected<std::unique_ptr<uint8_t[]>, std::string> data = LoadFileInMemWithStatus<uint8_t>(path, &size);
+ 	if (!data.has_value()) return std::unexpected(std::move(data).error());
+--- a/Source/engine/render/text_render.cpp
++++ b/Source/engine/render/text_render.cpp
+@@ -3,7 +3,7 @@
+  *
+  * Text rendering.
+  */
+-#include "text_render.hpp"
++#include "engine/render/text_render.hpp"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -21,6 +21,9 @@
+ #include "engine/load_cel.hpp"
+ #include "engine/load_clx.hpp"
+ #include "engine/load_file.hpp"
++#ifdef DIABLO_UI
++#include "ui.h"
++#endif
+ #include "engine/load_pcx.hpp"
+ #include "engine/point.hpp"
+ #include "engine/rectangle.hpp"
+@@ -189,7 +192,15 @@
+ {
+ 	if (ColorTranslations[color] != nullptr && !ColorTranslationsData[color]) {
+ 		ColorTranslationsData[color].emplace();
++#ifdef DIABLO_UI
++		size_t size;
++		if (const uint8_t *found = ui_file(ColorTranslations[color], &size))
++			memcpy(ColorTranslationsData[color]->data(), found, size);
++		else
++			LoadFileInMem(ColorTranslations[color], *ColorTranslationsData[color]);
++#else
+ 		LoadFileInMem(ColorTranslations[color], *ColorTranslationsData[color]);
++#endif
+ 	}
+ 
+ 	const uint32_t fontId = GetFontId(size, row);
+@@ -623,10 +634,17 @@
+ 	pSPentSpn2Cels = LoadCel("data\\pentspn2", 12);
+ }
+ 
++#ifdef DIABLO_UI
+ void UnloadFonts()
+ {
++	/* The fonts are UI.BIN's: freeing them would free that. */
++}
++#else
++void UnloadFonts()
++{
+ 	Fonts.clear();
+ }
++#endif
+ 
+ int GetLineWidth(std::string_view text, GameFontTables size, int spacing, int *charactersInLine)
+ {
+--- a/Source/panels/spell_icons.cpp
++++ b/Source/panels/spell_icons.cpp
+@@ -7,6 +7,9 @@
+ #include "engine/load_clx.hpp"
+ #include "engine/palette.h"
+ #include "engine/render/clx_render.hpp"
++#ifdef DIABLO_UI
++#include "ui.h"
++#endif
+ #include "engine/render/primitive_render.hpp"
+ #include "game_mode.hpp"
+ 
+@@ -86,6 +89,10 @@
+ 
+ std::expected<void, std::string> LoadLargeSpellIcons()
+ {
++#ifdef DIABLO_UI
++	SetSpellTrans(SpellType::Skill);
++	return {};
++#else
+ #ifdef UNPACKED_MPQS
+ 	LargeSpellIcons = LoadOptionalClx("data\\spelicon_fg.clx");
+ 	LargeSpellIconsBackground = LoadOptionalClx("data\\spelicon_bg.clx");
+@@ -101,6 +108,7 @@
+ #endif
+ 	SetSpellTrans(SpellType::Skill);
+ 	return {};
++#endif
+ }
+ 
+ void FreeLargeSpellIcons()
+@@ -113,6 +121,9 @@
+ 
+ std::expected<void, std::string> LoadSmallSpellIcons()
+ {
++#ifdef DIABLO_UI
++	return {};
++#else
+ #ifdef UNPACKED_MPQS
+ 	ASSIGN_OR_RETURN(SmallSpellIcons, LoadClxWithStatus("data\\spelli2_fg.clx"));
+ 	ASSIGN_OR_RETURN(SmallSpellIconsBackground, LoadClxWithStatus("data\\spelli2_bg.clx"));
+@@ -120,6 +131,7 @@
+ 	ASSIGN_OR_RETURN(SmallSpellIcons, LoadCelWithStatus("data\\spelli2", 37));
+ #endif
+ 	return {};
++#endif
+ }
+ 
+ void FreeSmallSpellIcons()
+@@ -137,32 +149,48 @@
+ 
+ void DrawLargeSpellIcon(const Surface &out, Point position, SpellID spell)
+ {
++#ifdef DIABLO_UI
++	ui_icon_draw(out, position, GetSpellIconFrame(spell), true, SplTransTbl);
++#else
+ #ifdef UNPACKED_MPQS
+ 	ClxDrawTRN(out, position, (*LargeSpellIconsBackground)[0], SplTransTbl);
+ #endif
+ 	ClxDrawTRN(out, position, (*LargeSpellIcons)[GetSpellIconFrame(spell)], SplTransTbl);
++#endif
+ }
+ 
+ void DrawSmallSpellIcon(const Surface &out, Point position, SpellID spell)
+ {
++#ifdef DIABLO_UI
++	ui_icon_draw(out, position, GetSpellIconFrame(spell), false, SplTransTbl);
++#else
+ #ifdef UNPACKED_MPQS
+ 	ClxDrawTRN(out, position, (*SmallSpellIconsBackground)[0], SplTransTbl);
+ #endif
+ 	ClxDrawTRN(out, position, (*SmallSpellIcons)[GetSpellIconFrame(spell)], SplTransTbl);
++#endif
+ }
+ 
+ void DrawLargeSpellIconBorder(const Surface &out, Point position, uint8_t color)
+ {
++#ifdef DIABLO_UI
++	UnsafeDrawBorder2px(out, Rectangle { Point { position.x, position.y - 55 }, Size { 56, 56 } }, color);
++#else
+ 	const int width = (*LargeSpellIcons)[0].width();
+ 	const int height = (*LargeSpellIcons)[0].height();
+ 	UnsafeDrawBorder2px(out, Rectangle { Point { position.x, position.y - height + 1 }, Size { width, height } }, color);
++#endif
+ }
+ 
+ void DrawSmallSpellIconBorder(const Surface &out, Point position)
+ {
++#ifdef DIABLO_UI
++	UnsafeDrawBorder2px(out, Rectangle { Point { position.x, position.y - 37 }, Size { 37, 38 } }, SplTransTbl[PAL8_YELLOW + 2]);
++#else
+ 	const int width = (*SmallSpellIcons)[0].width();
+ 	const int height = (*SmallSpellIcons)[0].height();
+ 	UnsafeDrawBorder2px(out, Rectangle { Point { position.x, position.y - height + 1 }, Size { width, height } }, SplTransTbl[PAL8_YELLOW + 2]);
++#endif
+ }
+ 
+ void SetSpellTrans(SpellType t)
+--- a/Source/inv.cpp
++++ b/Source/inv.cpp
+@@ -26,6 +26,9 @@
+ #include "engine/load_cel.hpp"
+ #include "engine/palette.h"
+ #include "engine/render/clx_render.hpp"
++#ifdef DIABLO_UI
++#include "ui.h"
++#endif
+ #include "engine/render/text_render.hpp"
+ #include "engine/size.hpp"
+ #include "hwcursor.hpp"
+@@ -1152,8 +1155,15 @@
+ 	for (int y = size.height; y != 0; --y, dst -= dstPitch + size.width) {
+ 		for (const uint8_t *end = dst + size.width; dst < end; ++dst) {
+ 			uint8_t &pix = *dst;
++#ifdef DIABLO_UI
++			if (pix == ui_dark)
++				pix = 254;
+ 			if (pix >= PAL16_GRAY) {
+ 				pix -= colorShift;
++#else
++			if (pix >= PAL16_GRAY) {
++				pix -= colorShift;
++#endif
+ 			}
+ 		}
+ 	}
+@@ -1184,7 +1194,11 @@
+ 
+ void DrawInv(const Surface &out)
+ {
++#ifdef DIABLO_UI
++	/* ui.cpp has put the background there. */
++#else
+ 	ClxDraw(out, GetPanelPosition(UiPanels::Inventory, { 0, 351 }), (*pInvCels)[0]);
++#endif
+ 
+ 	const Size slotSize[] = {
+ 		{ 2, 2 }, // head
+@@ -1224,7 +1238,11 @@
+ 				screenY += frameSize.height == (3 * InventorySlotSizeInPixels.height) ? 0 : -INV_SLOT_HALF_SIZE_PX;
+ 			}
+ 
++#ifdef DIABLO_UI
++			const ClxSprite sprite = ui_item_sprite(cursId);
++#else
+ 			const ClxSprite sprite = GetInvItemSprite(cursId);
++#endif
+ 			const Point position = GetPanelPosition(UiPanels::Inventory, { screenX, screenY });
+ 
+ 			if (pcursinvitem == slot) {
+@@ -1238,7 +1256,11 @@
+ 					InvDrawSlotBack(out, GetPanelPosition(UiPanels::Inventory, slotPos[INVLOC_HAND_RIGHT]), { slotSize[INVLOC_HAND_RIGHT].width * InventorySlotSizeInPixels.width, slotSize[INVLOC_HAND_RIGHT].height * InventorySlotSizeInPixels.height }, myPlayer.InvBody[slot]._iMagical);
+ 					const int dstX = GetRightPanel().position.x + slotPos[INVLOC_HAND_RIGHT].x + (frameSize.width == InventorySlotSizeInPixels.width ? INV_SLOT_HALF_SIZE_PX : 0) - 1;
+ 					const int dstY = GetRightPanel().position.y + slotPos[INVLOC_HAND_RIGHT].y;
++#ifdef DIABLO_UI
++					ui_draw_checker(out, { dstX, dstY }, sprite);
++#else
+ 					ClxDrawBlended(out, { dstX, dstY }, sprite);
++#endif
+ 				}
+ 			}
+ 		}
+@@ -1259,7 +1281,11 @@
+ 			const int ii = myPlayer.InvGrid[j] - 1;
+ 			const int cursId = myPlayer.InvList[ii]._iCurs + CURSOR_FIRSTITEM;
+ 
++#ifdef DIABLO_UI
++			const ClxSprite sprite = ui_item_sprite(cursId);
++#else
+ 			const ClxSprite sprite = GetInvItemSprite(cursId);
++#endif
+ 			const Point position = GetPanelPosition(UiPanels::Inventory, InvRect[j + SLOTXY_INV_FIRST].position) + Displacement { 0, InventorySlotSizeInPixels.height };
+ 			if (pcursinvitem == ii + INVITEM_INV_FIRST) {
+ 				ClxDrawOutline(out, GetOutlineColor(myPlayer.InvList[ii], true), position, sprite);
+@@ -1291,7 +1317,11 @@
+ 		InvDrawSlotBack(out, position, InventorySlotSizeInPixels, myPlayer.SpdList[i]._iMagical);
+ 		const int cursId = myPlayer.SpdList[i]._iCurs + CURSOR_FIRSTITEM;
+ 
++#ifdef DIABLO_UI
++		const ClxSprite sprite = ui_item_sprite(cursId);
++#else
+ 		const ClxSprite sprite = GetInvItemSprite(cursId);
++#endif
+ 
+ 		if (pcursinvitem == i + INVITEM_BELT_FIRST) {
+ 			if (ControlMode == ControlTypes::KeyboardAndMouse || invflag) {
+--- a/Source/items.cpp
++++ b/Source/items.cpp
+@@ -4251,8 +4251,10 @@
+ 
+ void PrintItemDetails(const Item &item)
+ {
++#ifndef DIABLO_UI
+ 	if (HeadlessMode)
+ 		return;
++#endif
+ 
+ 	if (item._iClass == ICLASS_WEAPON) {
+ 		if (item._iMinDam == item._iMaxDam) {
+@@ -4292,8 +4294,10 @@
+ 
+ void PrintItemDur(const Item &item)
+ {
++#ifndef DIABLO_UI
+ 	if (HeadlessMode)
+ 		return;
++#endif
+ 
+ 	if (item._iClass == ICLASS_WEAPON) {
+ 		if (item._iMinDam == item._iMaxDam) {
+--- a/Source/minitext.cpp
++++ b/Source/minitext.cpp
+@@ -17,6 +17,9 @@
+ #include "engine/render/clx_render.hpp"
+ #include "engine/render/primitive_render.hpp"
+ #include "engine/render/text_render.hpp"
++#ifdef DIABLO_UI
++#include "ui.h"
++#endif
+ #include "panels/quest_log.hpp"
+ #include "tables/playerdat.hpp"
+ #include "tables/textdat.h"
+@@ -90,8 +93,11 @@
+ 	const int y = ((currTime - ScrollStart) / qtextSpd) - 260;
+ 
+ 	const auto textHeight = static_cast<int>(LineHeight * TextLines.size());
++#ifdef DIABLO_UI
++#else
+ 	if (y >= textHeight)
+ 		qtextflag = false;
++#endif
+ 
+ 	return y;
+ }
+@@ -187,4 +193,26 @@
+ 	DrawQTextContent(out.subregionY(GetUIRectangle().position.y + 49, 260));
+ }
+ 
++#ifdef DIABLO_UI
++uint32_t ui_qtext_id()
++{
++	return ScrollStart;
++}
++
++int ui_qtext_scroll()
++{
++	return std::min<int>(CalculateTextPosition(), static_cast<int>(LineHeight * TextLines.size()));
++}
++
++void ui_qtext_content(const Surface &out)
++{
++	DrawQTextContent(out);
++}
++
++extern "C" bool ui_qtext_done(void)
++{
++	return qtextflag && CalculateTextPosition() >= static_cast<int>(LineHeight * TextLines.size());
++}
++#endif
++
+ } // namespace devilution
+--- a/Source/diablo_msg.cpp
++++ b/Source/diablo_msg.cpp
+@@ -21,6 +21,9 @@
+ #include "engine/render/clx_render.hpp"
+ #include "engine/render/primitive_render.hpp"
+ #include "engine/render/text_render.hpp"
++#ifdef DIABLO_UI
++#include "ui.h"
++#endif
+ #include "panels/info_box.hpp"
+ #include "utils/algorithm/container.hpp"
+ #include "utils/language.h"
+@@ -227,4 +230,19 @@
+ 	}
+ }
+ 
++#ifdef DIABLO_UI
++const char *ui_msg_poll(int *width, int *height)
++{
++	if (!DiabloMessages.empty() && SDL_GetTicks() - msgStartTime >= DiabloMessages.front().duration) {
++		DiabloMessages.pop_front();
++		InitDiabloMsg();
++	}
++	if (DiabloMessages.empty())
++		return nullptr;
++	*width = LineWidth + 11;
++	*height = OuterHeight;
++	return DiabloMessages.front().text.c_str();
++}
++#endif
++
+ } // namespace devilution
+--- a/Source/panels/charpanel.cpp
++++ b/Source/panels/charpanel.cpp
+@@ -12,6 +12,9 @@
+ #include "engine/load_clx.hpp"
+ #include "engine/render/clx_render.hpp"
+ #include "engine/render/text_render.hpp"
++#ifdef DIABLO_UI
++#include "ui.h"
++#endif
+ #include "panels/ui_panels.hpp"
+ #include "player.h"
+ #include "tables/playerdat.hpp"
+@@ -322,4 +325,54 @@
+ 	DrawStatButtons(out);
+ }
+ 
++#ifdef DIABLO_UI
++void ui_char_bake(const Surface &out)
++{
++	OptionalOwnedClxSpriteList background = LoadClx("data\\charbg.clx");
++	RenderClxSprite(out, (*background)[0], { 0, 0 });
++	background = std::nullopt;
++
++	{
++		OwnedClxSpriteList boxLeft = LoadClx("data\\boxleftend.clx");
++		OwnedClxSpriteList boxMiddle = LoadClx("data\\boxmiddle.clx");
++		OwnedClxSpriteList boxRight = LoadClx("data\\boxrightend.clx");
++
++		const bool isSmallFontTall = IsSmallFontTall();
++		const int attributeHeadersY = isSmallFontTall ? 112 : 114;
++		for (const unsigned i : AttributeHeaderEntryIndices) {
++			panelEntries[i].position.y = attributeHeadersY;
++		}
++		panelEntries[GoldHeaderEntryIndex].position.y = isSmallFontTall ? 105 : 106;
++
++		for (auto &entry : panelEntries) {
++			if (entry.statDisplayFunc) {
++				DrawPanelField(out, entry.position, entry.length, boxLeft[0], boxMiddle[0], boxRight[0]);
++			}
++			DrawShadowString(out, entry);
++		}
++	}
++
++}
++
++void ui_char_background()
++{
++	Panel = LoadClx("data\\dot.clx");
++}
++
++uint32_t ui_char_signature()
++{
++	uint32_t hash = 2166136261u;
++	const auto add = [&hash](uint32_t value) { hash = (hash ^ value) * 16777619u; };
++	for (auto &entry : panelEntries) {
++		if (entry.statDisplayFunc) {
++			const StyledText text = (*entry.statDisplayFunc)();
++			add(static_cast<uint32_t>(text.style));
++			for (const char c : text.text)
++				add(static_cast<uint8_t>(c));
++		}
++	}
++	return hash;
++}
++#endif
++
+ } // namespace devilution
+--- a/Source/control/control_panel.cpp
++++ b/Source/control/control_panel.cpp
+@@ -1,7 +1,7 @@
+-#include "control_panel.hpp"
+-#include "control.hpp"
+-#include "control_chat.hpp"
+-#include "control_flasks.hpp"
++#include "control/control_panel.hpp"
++#include "control/control.hpp"
++#include "control/control_chat.hpp"
++#include "control/control_flasks.hpp"
+ 
+ #include "automap.h"
+ #include "controls/control_mode.hpp"
+@@ -10,6 +10,10 @@
+ #include "engine/backbuffer_state.hpp"
+ #include "engine/load_cel.hpp"
+ #include "engine/render/clx_render.hpp"
++#ifdef DIABLO_UI
++#include "ui.h"
++#include "engine/load_clx.hpp"
++#endif
+ #include "engine/trn.hpp"
+ #include "gamemenu.h"
+ #include "headless_mode.hpp"
+@@ -835,4 +839,16 @@
+ 	button.position = GetPanelPosition(panel, button.position);
+ }
+ 
++#ifdef DIABLO_UI
++void ui_dur_icons_load()
++{
++	pDurIcons = LoadClx("items\\duricons.clx");
++}
++
++bool ui_level_button()
++{
++	return IsLevelUpButtonVisible();
++}
++#endif
++
+ } // namespace devilution
+--- a/Source/panels/quest_log.cpp
++++ b/Source/panels/quest_log.cpp
+@@ -1,4 +1,7 @@
+ #include "panels/quest_log.hpp"
++#ifdef DIABLO_UI
++#include "ui.h"
++#endif
+ 
+ #include <algorithm>
+ #include <string_view>
+@@ -180,4 +183,11 @@
+ 	}
+ }
+ 
++#ifdef DIABLO_UI
++int ui_quest_selected()
++{
++	return SelectedQuest;
++}
++#endif
++
+ } // namespace devilution
+--- a/Source/stores.cpp
++++ b/Source/stores.cpp
+@@ -4,6 +4,9 @@
+  * Implementation of functionality for stores and towner dialogs.
+  */
+ #include "stores.h"
++#ifdef DIABLO_UI
++#include "ui.h"
++#endif
+ 
+ #include <algorithm>
+ #include <cstdint>
+@@ -2943,4 +2946,11 @@
+ 	return rv;
+ }
+ 
++#ifdef DIABLO_UI
++bool ui_store_full()
++{
++	return IsTextFullSize;
++}
++#endif
++
+ } // namespace devilution

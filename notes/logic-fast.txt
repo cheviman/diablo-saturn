@@ -1,0 +1,64 @@
+sizes: monster 96, player 16436, item 280, object 84, missile 156
+tables: 2897329 us, heap 190526
+no file: data\inv\objcurs2.clx
+level: 3090579 us, heap 209882
+the hero: tile 81,50 mode 0 active 1 level 4-1 walk frames 8, solid 0
+sum level 0 7c9f3530
+sum as-made 40 bfe14d3a
+sum as-made 80 c88a470d
+sum as-made 120 6ec96f01
+sum as-made 160 a043d13d
+sum as-made 200 0042461a
+as-made: tick mean 10795 us, worst 34832 us, over 25 ms 23 of 200
+  the hero: 4 paths, 23 tiles
+  messages: mean 22 us, worst 44 us
+  players: mean 2256 us, worst 17591 us
+  monsters: mean 4325 us, worst 4841 us
+  objects: mean 455 us, worst 484 us
+  missiles: mean 15 us, worst 17 us
+  items: mean 16 us, worst 38 us
+  light: mean 2724 us, worst 3378 us
+  vision: mean 972 us, worst 9284 us
+  rest: mean 5 us, worst 9 us
+monsters: 150 of the level's, 200 now, 8 kinds
+  200, tick 28: 69675 us
+  200, tick 32: 195804 us
+sum 200 40 2268f1c3
+  200, tick 40: 52098 us
+  200, tick 56: 52379 us
+  200, tick 69: 52153 us
+sum 200 80 ba7518ed
+sum 200 120 fed02c47
+  200, tick 129: 52407 us
+  200, tick 151: 52502 us
+sum 200 160 46f93d6a
+  200, tick 191: 52681 us
+sum 200 200 8ce80c99
+200: tick mean 14798 us, worst 195804 us, over 25 ms 42 of 200
+  the hero: 0 paths, 2 tiles
+  messages: mean 22 us, worst 44 us
+  players: mean 2467 us, worst 51862 us
+  monsters: mean 8522 us, worst 166961 us
+  objects: mean 455 us, worst 483 us
+  missiles: mean 624 us, worst 17558 us
+  items: mean 16 us, worst 23 us
+  light: mean 947 us, worst 3344 us
+  vision: mean 1735 us, worst 7569 us
+  rest: mean 6 us, worst 20 us
+  all-awake, tick 2: 56031 us
+sum all-awake 40 13987194
+all-awake: tick mean 18545 us, worst 56031 us, over 25 ms 9 of 40
+  the hero: 0 paths, 0 tiles
+  messages: mean 22 us, worst 24 us
+  players: mean 1085 us, worst 17406 us
+  monsters: mean 13965 us, worst 44357 us
+  objects: mean 458 us, worst 481 us
+  missiles: mean 543 us, worst 17463 us
+  items: mean 16 us, worst 17 us
+  light: mean 749 us, worst 3322 us
+  vision: mean 1699 us, worst 7568 us
+  rest: mean 5 us, worst 9 us
+heap 210210
+END
+END
+

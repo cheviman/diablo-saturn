@@ -1,0 +1,103 @@
+sizes: monster 96, player 16436, item 280, object 84, missile 156
+tables: 2933847 us, heap 190526
+no file: data\inv\objcurs2.clx
+level: 2939985 us, heap 211802
+the hero: tile 81,50 mode 0 active 1 level 4-1 walk frames 8, solid 0
+sum level 0 7c9f3530
+monsters: 150 of the level's, 80 kept
+  kind 0: golem\golem, colours 
+  kind 1: skelbow\sklbw, colours 
+  kind 2: scav\scav, colours scav\scavw
+  kind 3: skelbow\sklbw, colours skelbow\black
+  kind 4: scav\scav, colours scav\scavbe
+  kind 5: skelsd\sklsr, colours skelsd\skelt
+  kind 6: falsword\fall, colours 
+  kind 7: bat\bat, colours bat\grey
+the cartridge: 3846144 bytes
+tiles: 331220 bytes of blocks in low work RAM
+the art is in, heap 662090
+sum as-made 40 1d607d09
+sum as-made 80 43ea9c4d
+sum as-made 120 c78e29fd
+sum as-made 160 8a6c23e5
+sum as-made 200 8bc23d33
+as-made: tick mean 6534 us, worst 15016 us, over 25 ms 0 of 200
+  the hero: 4 paths, 23 tiles
+  messages: mean 23 us, worst 79 us
+  players: mean 415 us, worst 2026 us
+  monsters: mean 2217 us, worst 2693 us
+  objects: mean 429 us, worst 524 us
+  missiles: mean 15 us, worst 22 us
+  items: mean 16 us, worst 73 us
+  light: mean 2649 us, worst 3298 us
+  vision: mean 761 us, worst 7180 us
+  rest: mean 6 us, worst 21 us
+picture: 297 frames in 599 fields, 29.7 a second, 0 fields lost
+  frames by fields: 0 0 293 3 1 0 0 0
+  things: mean 5, worst 6; pictures: mean 1.3, worst 3, 3158 dots each
+  no room 0, units 28, parts 1172, late 65, lights 9570
+  ring: 232 times, mean 5560 us, worst 19885 us
+  light: 199 times, mean 3764 us, worst 7547 us
+  pictures: 297 times, mean 79 us, worst 2214 us
+  wait: 297 times, mean 19777 us, worst 28089 us
+  things: 297 times, mean 729 us, worst 1137 us
+  decode: 4 times, mean 1302 us, worst 1405 us
+  cut: 4 times, mean 385 us, worst 395 us
+  load: 4 times, mean 294 us, worst 297 us
+monsters: 80 before, 100 now, 8 kinds
+sum 100 40 c7b4a828
+sum 100 80 74b7a4be
+sum 100 120 a6033ca0
+sum 100 160 4a315603
+sum 100 200 c7dae26d
+100: tick mean 9232 us, worst 22288 us, over 25 ms 0 of 200
+  the hero: 4 paths, 5 tiles
+  messages: mean 27 us, worst 49 us
+  players: mean 650 us, worst 5000 us
+  monsters: mean 3809 us, worst 9604 us
+  objects: mean 503 us, worst 810 us
+  missiles: mean 195 us, worst 2245 us
+  items: mean 18 us, worst 37 us
+  light: mean 1753 us, worst 3901 us
+  vision: mean 2266 us, worst 8075 us
+  rest: mean 7 us, worst 24 us
+picture: 293 frames in 598 fields, 29.3 a second, 0 fields lost
+  frames by fields: 0 0 281 12 0 0 0 0
+  things: mean 17, worst 18; pictures: mean 9.4, worst 15, 2576 dots each
+  no room 0, units 99, parts 374, late 29, lights 2427
+  ring: 75 times, mean 5710 us, worst 23562 us
+  light: 199 times, mean 1947 us, worst 7930 us
+  pictures: 293 times, mean 6061 us, worst 15582 us
+  wait: 293 times, mean 14234 us, worst 25747 us
+  things: 293 times, mean 1503 us, worst 2238 us
+  decode: 732 times, mean 1314 us, worst 2552 us
+  cut: 732 times, mean 403 us, worst 1475 us
+  load: 732 times, mean 436 us, worst 1265 us
+sum all-awake 40 b97687b5
+all-awake: tick mean 9332 us, worst 21783 us, over 25 ms 0 of 40
+  the hero: 0 paths, 0 tiles
+  messages: mean 31 us, worst 50 us
+  players: mean 331 us, worst 1764 us
+  monsters: mean 5906 us, worst 14103 us
+  objects: mean 477 us, worst 692 us
+  missiles: mean 163 us, worst 1808 us
+  items: mean 17 us, worst 28 us
+  light: mean 822 us, worst 3840 us
+  vision: mean 1573 us, worst 7592 us
+  rest: mean 7 us, worst 15 us
+picture: 58 frames in 118 fields, 29.4 a second, 0 fields lost
+  frames by fields: 0 0 56 2 0 0 0 0
+  things: mean 17, worst 17; pictures: mean 8.5, worst 14, 2696 dots each
+  no room 0, units 98, parts 0, late 0, lights 0
+  ring: 0 times, mean 0 us, worst 0 us
+  light: 39 times, mean 1213 us, worst 1328 us
+  pictures: 58 times, mean 6058 us, worst 15385 us
+  wait: 58 times, mean 16042 us, worst 25208 us
+  things: 58 times, mean 1547 us, worst 2220 us
+  decode: 149 times, mean 1314 us, worst 2334 us
+  cut: 149 times, mean 354 us, worst 1567 us
+  load: 149 times, mean 435 us, worst 1069 us
+heap 662418
+END
+END
+

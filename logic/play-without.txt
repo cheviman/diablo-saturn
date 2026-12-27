@@ -1,0 +1,8 @@
+controls/controller.cpp
+controls/controller_motion.cpp
+levels/drlg_l2.cpp
+levels/drlg_l3.cpp
+levels/drlg_l4.cpp
+levels/crypt.cpp
+effects_stubs.cpp
+engine/sound_stubs.cpp

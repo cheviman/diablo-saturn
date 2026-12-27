@@ -1,0 +1,4 @@
+# The sources of DevilutionX that the interface adds to the logic build (tools/make_ui.py makes copies of some).
+engine/render/clx_render.cpp
+engine/render/text_render.cpp
+engine/surface.cpp

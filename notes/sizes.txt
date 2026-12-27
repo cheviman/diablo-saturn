@@ -1,0 +1,157 @@
+
+zombie\zombie (width 128, the game's budget value 799)
+animation                  frames    file   boxes8     zlib  largest colours
+zombie stand                8x11    87026   233272    30807     3072  42/ 34
+zombie walk                 8x24   189460   504592    94185     3168  42/ 33
+zombie attack               8x12    98127   290568    54543     4544  38/ 30
+zombie hit                  8x6     47196   130576    23981     3216  41/ 34
+zombie death                8x16   123020   465992    70422     6048  44/ 34
+zombie special              8x16   126631   461648    71485     6320  42/ 35
+total                              671460  2086648   345423
+
+falspear\phall (width 128, the game's budget value 543)
+animation                  frames    file   boxes8     zlib  largest colours
+phall stand                 8x11    62792   181416    33503     3096  39/ 33
+phall walk                  8x11    61030   189520    38957     3024  41/ 33
+phall attack                8x13    76350   266000    47780     4608  41/ 34
+phall hit                   8x11    63716   203736    41201     3888  40/ 33
+phall death                 8x18   119895   358704    71948     5440  47/ 37
+phall special               8x13    82968   316912    54437     5520  40/ 33
+total                              466751  1516288   287826
+
+skelaxe\sklax (width 128, the game's budget value 553)
+animation                  frames    file   boxes8     zlib  largest colours
+sklax stand                 8x12    95233   306064    43253     4224  40/ 33
+sklax walk                  8x8     62686   176928    40029     3216  38/ 34
+sklax attack                8x13   103879   364760    64273     5568  39/ 34
+sklax hit                   8x6     48552   166280    32616     5472  41/ 35
+sklax death                 8x17   145142   554032    92475     5856  41/ 35
+sklax special               8x16   158151   385520    92627     5600  45/ 38
+total                              613643  1953584   365273
+
+falsword\fall (width 128, the game's budget value 623)
+animation                  frames    file   boxes8     zlib  largest colours
+fall stand                  8x12    80808   199616    50397     2816  55/ 43
+fall walk                   8x12    80699   196928    51135     2576  57/ 45
+fall attack                 8x13    88322   325616    60088     6160  53/ 43
+fall hit                    8x11    68082   176480    44983     2736  53/ 43
+fall death                  8x14   113415   302512    73116     5312  56/ 47
+fall special                8x15   100449   355424    68812     5664  56/ 44
+total                              531775  1556576   348531
+
+scav\scav (width 128, the game's budget value 410)
+animation                  frames    file   boxes8     zlib  largest colours
+scav stand                  8x12    57131   161384    18017     2688  21/ 18
+scav walk                   8x8     36845    94832    21221     2352  23/ 19
+scav attack                 8x12    58377   168184    32109     2832  23/ 19
+scav hit                    8x8     38002   112448    20205     2352  24/ 19
+scav death                  8x20    92802   241992    49149     2208  23/ 19
+scav special                8x11    53534   126200    22348     2400  20/ 17
+total                              336691   905040   163049
+
+skelbow\sklbw (width 128, the game's budget value 567)
+animation                  frames    file   boxes8     zlib  largest colours
+sklbw stand                 8x9     81476   274656    24196     4968  43/ 39
+sklbw walk                  8x8     66202   232736    40171     5040  40/ 36
+sklbw attack                8x16   147710   521928    72383     6120  42/ 39
+sklbw hit                   8x5     43642   150648    25368     4800  42/ 38
+sklbw death                 8x16   127447   429168    69329     5400  43/ 37
+sklbw special               8x16   172087   452096   100066     6776  48/ 44
+total                              638564  2061232   331513
+
+skelsd\sklsr (width 128, the game's budget value 575)
+animation                  frames    file   boxes8     zlib  largest colours
+sklsr stand                 8x13   105728   330560    48588     4160  47/ 41
+sklsr walk                  8x8     64535   192624    41655     4224  48/ 42
+sklsr attack                8x12    99614   370464    55268     5688  53/ 42
+sklsr hit                   8x7     60293   220168    40817     5184  50/ 41
+sklsr death                 8x15   132735   561488    90182     7200  51/ 43
+sklsr special               8x16   167656   417424    96015     5760  51/ 44
+total                              630561  2092728   372525
+
+bat\bat (width 96, the game's budget value 364)
+animation                  frames    file   boxes8     zlib  largest colours
+bat stand                   8x9     53703   233792    18878     4096  19/ 16
+bat walk                    8x13    59443   248912    30278     3776  16/ 14
+bat attack                  8x10    55711   232184    30239     3744  21/ 17
+bat hit                     8x9     48864   209112    25420     3648  18/ 15
+bat death                   8x13    76786   392336    45277     6264  23/ 19
+total                              294507  1316336   150092
+
+golem\golem (width 96, the game's budget value 386)
+animation                  frames    file   boxes8     zlib  largest colours
+golem walk                  8x16   147571   347456    72069     3640  15/ 13
+golem attack                8x12   117248   317024    60268     4608  15/ 14
+golem death                 1x12    14005    62104     8462     6952  20/ 18
+golem special               1x20    27748    55752    14705     3416  13/ 12
+total                              306572   782336   155504
+
+the game's budget value against the files' bytes
+zombie\zombie            799   671460  840 bytes a unit
+falspear\phall           543   466751  860 bytes a unit
+skelaxe\sklax            553   613643  1110 bytes a unit
+falsword\fall            623   531775  854 bytes a unit
+scav\scav                410   336691  821 bytes a unit
+skelbow\sklbw            567   638564  1126 bytes a unit
+skelsd\sklsr             575   630561  1097 bytes a unit
+bat\bat                  364   294507  809 bytes a unit
+golem\golem              386   306572  794 bytes a unit
+
+the hero, wln
+animation                  frames    file   boxes8     zlib  largest colours
+wlnas.cl2                   8x10    83160   225384    35436     3472  38/ 35
+wlnat.cl2                   8x16   139295   386368    85483     3744  42/ 37
+wlnaw.cl2                   8x8     65214   156856    39108     2976  41/ 36
+wlndt.cl2                   8x20   162803   425328    94153     4096  43/ 37
+wlnfm.cl2                   8x20   375002   780496   251483     6400  51/ 41
+wlnht.cl2                   8x6     51523   146712    29327     3776  43/ 38
+wlnlm.cl2                   8x21   242581   575096   136765     5832  51/ 38
+wlnqm.cl2                   8x20   403290  1178184   228492     9216  50/ 44
+wlnst.cl2                   8x20   168562   402704    83973     3168  37/ 34
+wlnwl.cl2                   8x8     66756   166584    40297     3264  39/ 34
+total                             1758186  4443712  1024517
+
+the hero, wlb
+animation                  frames    file   boxes8     zlib  largest colours
+wlbas.cl2                   8x8     79393   260800    28376     4968  49/ 42
+wlbat.cl2                   8x16   173756   942208   103143     8704  49/ 43
+wlbaw.cl2                   8x8     72173   221328    45620     4224  47/ 40
+wlbfm.cl2                   8x20   401032   894928   269330     6960  53/ 44
+wlbht.cl2                   8x6     57975   196200    37021     5520  50/ 44
+wlblm.cl2                   8x20   223359   721144   111427     6160  63/ 45
+wlbqm.cl2                   8x20   500226  1239568   272718     9216  48/ 41
+wlbst.cl2                   8x20   189057   571248   102902     4824  44/ 40
+wlbwl.cl2                   8x8     76784   217560    47853     4096  46/ 42
+total                             1773755  5264984  1018390
+
+the hero, wld
+animation                  frames    file   boxes8     zlib  largest colours
+wldas.cl2                   8x10   112427   326176    51892     4752  58/ 49
+wldat.cl2                   8x16   184918   571064   121045     7280  58/ 49
+wldaw.cl2                   8x8     87009   252584    53124     5280  52/ 47
+wldbl.cl2                   8x2     23304    96128    16164     6784  52/ 46
+wldfm.cl2                   8x20   344339   860448   238463     7040  55/ 48
+wldht.cl2                   8x6     66421   185144    40883     4752  54/ 49
+wldlm.cl2                   8x20   259981   669384   168102     5832  66/ 52
+wldqm.cl2                   8x20   514755  1233056   294525     9216  49/ 41
+wldst.cl2                   8x20   199042   474248   103873     3264  42/ 38
+wldwl.cl2                   8x8     78562   183712    49466     3264  46/ 42
+total                             1870758  4851944  1137537
+
+the hero, wlh
+animation                  frames    file   boxes8     zlib  largest colours
+wlhas.cl2                   8x10   106055   280376    48225     4032  50/ 43
+wlhat.cl2                   8x16   174903   494072   112845     5832  49/ 44
+wlhaw.cl2                   8x8     83011   238096    50395     4752  45/ 42
+wlhbl.cl2                   8x2     21947    95616    15036     6784  42/ 41
+wlhfm.cl2                   8x20   400701   834760   271838     6400  52/ 44
+wlhht.cl2                   8x6     60959   163672    36389     3904  45/ 42
+wlhlm.cl2                   8x20   245466   606272   157335     5472  62/ 48
+wlhqm.cl2                   8x20   505019  1195808   287389     9216  47/ 40
+wlhst.cl2                   8x20   198988   455576   108926     3216  45/ 40
+wlhwl.cl2                   8x8     78516   182992    49616     3264  43/ 41
+total                             1875565  4547240  1137994
+
+l1: 1119 blocks, 453 pieces, 206 megatiles; used by type [214, 302, 238, 236, 65, 64]; CEL 738836 bytes, zlib 349175
+
+town: 3547 blocks, 1258 pieces, 342 megatiles; used by type [456, 842, 1040, 1017, 99, 93]; CEL 2176004 bytes, zlib 1336476

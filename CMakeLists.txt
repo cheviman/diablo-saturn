@@ -1,0 +1,154 @@
+# Name:         CMakeLists.txt
+# Description:  Diablo on the Saturn, the measuring disc: a dungeon at 640 x 448 on Janus, with the player's own data.
+#   cmake -S . -B build -G Ninja --toolchain <Janus>/share/janus/cmake/sh2eb-elf.cmake -DJanus_DIR=<Janus>/share/janus/cmake
+#   data/disc comes before: tools/mpq.py and tools/pack.py.
+# Version:      0.1.0
+# Created:      26-12-2026
+# Author:       Sebastian Toyos
+
+cmake_minimum_required(VERSION 3.21)
+project(diablo_saturn LANGUAGES C CXX ASM)
+
+find_package(Janus 0.1 REQUIRED)
+
+saturn_add_disc(measure
+	SOURCES src/main.c
+	LIBRARIES layer2d
+	FILES data/disc/SCENE.BIN data/disc/ANIM.BIN
+	IP_TITLE "DIABLO MEASURE"
+)
+target_compile_options(measure PRIVATE -O2 -Wall -Wextra)
+
+# The game's own logic, with no picture and no sound (logic/main.cpp says what it measures). DevilutionX's files as they are,
+# in upstream/; data/disc/LOGIC.BIN is tools/packlogic.py's. The code and the state go in high work RAM, the constants and
+# the heap in low, the files in the cartridge.
+file(STRINGS logic/some.txt _logic_sources)
+list(TRANSFORM _logic_sources PREPEND upstream/devilutionx/Source/)
+# The faster path finder, enemy choice and walk tags: the same results (tests/path_same.sh, and the sums of logic/main.cpp).
+option(LOGIC_FAST "The logic with patches/logic-fast.patch (tools/make_fast.py makes patched/)" ON)
+if(LOGIC_FAST)
+	list(TRANSFORM _logic_sources REPLACE "^upstream/devilutionx/Source/(engine/path|monster|player|levels/dun_tile_data)[.]cpp$" "patched/\\1.cpp")
+endif()
+# What a program made of the logic is compiled and linked with. Not all of it at -O2: it doesn't fit in high work RAM.
+set(LOGIC_OPTIMIZE -Os CACHE STRING "How the logic is compiled: -Os or -O2")
+set(_logic_low .rodata.*devilution* .rodata.*magic_enum* .rodata.*logic_run*)
+function(logic_target target)
+	target_include_directories(${target} PRIVATE logic/shim logic upstream/devilutionx/Source upstream/devilutionx/3rdParty/tl)
+	target_compile_definitions(${target} PRIVATE USE_SDL3 NONET NOSOUND UNPACKED_MPQS UNPACKED_SAVES DISABLE_DEMOMODE NDEBUG DVL_EXCEPTIONS=0
+		DEVILUTIONX_RESAMPLER_SPEEX DEVILUTIONX_DEFAULT_RESAMPLER=Speex)
+	target_compile_options(${target} PRIVATE ${LOGIC_OPTIMIZE} -w -ffunction-sections -fdata-sections
+		$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++23 -fno-rtti -fno-exceptions -fno-threadsafe-statics -fno-asynchronous-unwind-tables -include ${CMAKE_SOURCE_DIR}/logic/shim/prelude.h>)
+	# The link compiles it all again: in eight pieces at once.
+	target_link_options(${target} PRIVATE -flto=8 -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc -Wl,--wrap=realloc)
+endfunction()
+
+# The game that is played: the same sources with patches/play.patch over them (tools/make_play.py makes patched-play/), less the levels the
+# shareware hasn't.
+set(_play_sources ${_logic_sources})
+file(STRINGS logic/play-without.txt _play_without)
+foreach(_name ${_play_without})
+	list(REMOVE_ITEM _play_sources upstream/devilutionx/Source/${_name})
+endforeach()
+file(GLOB_RECURSE _play_patched RELATIVE ${CMAKE_SOURCE_DIR}/patched-play CONFIGURE_DEPENDS patched-play/*.cpp)
+option(PLAY_UI "The original's panels too (game/ui.cpp, tools/make_ui.py)" OFF)
+set(_play_panels)
+if(PLAY_UI)
+	set(_play_panels game/ui.cpp)
+	set(_play_panel_file data/disc/UI.BIN)
+	file(STRINGS logic/ui-sources.txt _ui_sources REGEX "^[^#]")
+	list(TRANSFORM _ui_sources PREPEND upstream/devilutionx/Source/)
+	list(APPEND _play_sources ${_ui_sources})
+	list(REMOVE_DUPLICATES _play_sources)
+else()
+	set(_play_patched diablo.cpp towners.cpp loadsave.cpp controls/plrctrls.cpp)
+endif()
+foreach(_name ${_play_patched})
+	list(REMOVE_ITEM _play_sources upstream/devilutionx/Source/${_name} patched/${_name})
+	list(APPEND _play_sources patched-play/${_name})
+endforeach()
+
+set(_logic_sources ${_logic_sources} logic/base.cpp logic/main.cpp logic/assets.cpp logic/language.cpp logic/stubs.cpp logic/saturn.c)
+saturn_add_disc(logic
+	SOURCES ${_logic_sources} logic/nopicture.cpp
+	FILES data/disc/LOGIC.BIN
+	IP_TITLE "DIABLO LOGIC"
+	IP_MASTER_STACK_ADDR 0x06100000
+	IP_MASTER_STACK_SIZE 0x10000
+	LOW_WORK_RAM_SECTIONS ${_logic_low}
+)
+logic_target(logic)
+
+# The logic with its picture (game/): the level's own art out of the cartridge, tools/packart.py's files. What the game keeps for the town,
+# the network and the menus goes to low work RAM, so that the picture's state fits in high.
+file(GLOB _all_art RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS data/disc/art/*)
+# This disc has the one level that is measured; the played one, all but its two files.
+set(_game_art ${_all_art})
+list(FILTER _game_art EXCLUDE REGEX "/(HERO_.*|TOWN.*|ITEMS|MISSILE.*|SCREEN[0-9])[.]")
+set(_play_art ${_all_art})
+list(FILTER _play_art EXCLUDE REGEX "/(HERO|SCREEN)[.]")
+set(_picture_low .bss.*WitchItems* .bss.*SmithItems* .bss.*HealerItems* .bss.*PremiumItems* .bss.*TextLine* .bss.*PriorityBuffer*
+	.bss.*PackedPlayerBuffer* .bss.*sgRecvBuf* .bss.*GetOptions* .bss.*itemrecord* .bss.*AutomapView* .bss.*AutomapTypeTiles* .bss.*panelEntries*)
+saturn_add_disc(game
+	SOURCES ${_logic_sources} game/scene.cpp game/view.c game/art.c
+	LIBRARIES layer2d
+	FILES data/disc/LOGIC.BIN ${_game_art}
+	IP_TITLE "DIABLO"
+	IP_MASTER_STACK_ADDR 0x06100000
+	IP_MASTER_STACK_SIZE 0xA000
+	LOW_WORK_RAM_SECTIONS ${_logic_low} ${_picture_low}
+)
+logic_target(game)
+target_compile_definitions(game PRIVATE LOGIC_PICTURE)
+set_source_files_properties(game/view.c game/title.c game/art.c game/sound.c PROPERTIES COMPILE_OPTIONS "-O2;-Wall;-Wextra")
+set_source_files_properties(game/scene.cpp PROPERTIES COMPILE_OPTIONS "-O2")
+# Only what a tick spends its time in.
+set(LOGIC_HOT "" CACHE STRING "How the files a tick spends its time in are compiled, such as -O2; empty, as the rest")
+if(LOGIC_HOT)
+	set(_logic_hot ${_logic_sources})
+	list(FILTER _logic_hot INCLUDE REGEX "/(engine/path|monster|player|lighting|levels/tile_properties|objects|vision|engine/animationinfo)[.]cpp$")
+	set_source_files_properties(${_logic_hot} PROPERTIES COMPILE_OPTIONS "${LOGIC_HOT}")
+endif()
+
+# The game (logic/play.cpp). PLAY_PADS is a file of buttons that are pressed in the player's place, for the checks (tools/pads.py).
+set(PLAY_PADS "" CACHE STRING "A PADS.BIN to play by itself, or empty")
+set(PLAY_LEVEL 0 CACHE STRING "The level the hero starts on: 0 is the town")
+option(PLAY_SOUND_SAY "The played game says each sound it asks for (tests/sound/game.py)" OFF)
+# Code that runs between levels, in a shop or at the start.
+# The panel's plane is only copied from; the items are read a few at a time.
+set(_play_cold .bss.*play_log* .bss.*PanelDots* .bss.*devilution5ItemsE* .bss.*PlayerItems*)
+file(STRINGS logic/play-cold.txt _cold_names)
+foreach(_name ${_cold_names})
+	list(APPEND _play_cold .text.*${_name}*)
+endforeach()
+file(GLOB _play_sound CONFIGURE_DEPENDS data/disc/sound/*.SND data/disc/sound/SFX.BIN)
+saturn_add_disc(play
+	SOURCES ${_play_sources} logic/base.cpp logic/play.cpp logic/kept.cpp logic/sounds.cpp game/sound.c logic/pad.cpp logic/store.cpp logic/noscreen.cpp logic/assets.cpp logic/language.cpp
+		logic/stubs.cpp logic/saturn.c game/scene.cpp game/view.c game/art.c game/title.c ${_play_panels}
+	LIBRARIES layer2d bcl
+	FILES data/disc/LOGIC2.BIN data/disc/TABLES.BIN data/disc/TITLE.BIN data/disc/CUT0.BIN data/disc/CUT1.BIN data/disc/CUT2.BIN ${_play_panel_file} ${_play_art} ${_play_sound} ${PLAY_PADS}
+	AUDIO_TRACKS data/disc/sound/tracks/TOWN.WAV data/disc/sound/tracks/DUNGEON.WAV data/disc/sound/tracks/INTRO.WAV
+	IP_TITLE "DIABLO"
+	IP_MASTER_STACK_ADDR 0x06100000
+	IP_MASTER_STACK_SIZE 0xA000
+	LOW_WORK_RAM_SECTIONS ${_logic_low} ${_picture_low} ${_play_cold}
+)
+logic_target(play)
+saturn_add_sound_driver(play)
+target_compile_definitions(play PRIVATE LOGIC_PICTURE LOGIC_PLAY PLAY_LEVEL=${PLAY_LEVEL} $<$<BOOL:${PLAY_UI}>:DIABLO_UI> $<$<BOOL:${PLAY_SOUND_SAY}>:SOUND_SAY>)
+target_include_directories(play PRIVATE game)
+if(LOGIC_HOT)
+	set(_play_hot ${_play_sources})
+	list(FILTER _play_hot INCLUDE REGEX "/(engine/path|monster|player|lighting|levels/tile_properties|objects|vision|engine/animationinfo)[.]cpp$")
+	set_source_files_properties(${_play_hot} PROPERTIES COMPILE_OPTIONS "${LOGIC_HOT}")
+endif()
+
+# The title by itself
+# game/title.h's screen alone, with the data tools/packtitle.py makes (src/title_main.c).
+saturn_add_disc(title
+	SOURCES src/title_main.c game/title.c
+	LIBRARIES layer2d bcl
+	FILES data/disc/TITLE.BIN
+	IP_TITLE "DIABLO TITLE"
+)
+target_include_directories(title PRIVATE game src)
+target_compile_options(title PRIVATE -O2 -Wall -Wextra)
