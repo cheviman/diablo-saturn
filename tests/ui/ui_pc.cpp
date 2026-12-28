@@ -214,6 +214,10 @@ void Run(const Step &step)
 		MyPlayerIsDead = false;
 	} else if (command == "pause") {
 		PauseMode = 2;
+	} else if (command == "anew") {
+		/* The window whole, for what was drawn a line at a time to be compared with. */
+		memset(WindowDots, 0, sizeof(WindowDots));
+		ui_window_lost();
 	} else if (command == "wear") {
 		for (Item &item : player.InvBody) {
 			if (!item.isEmpty())

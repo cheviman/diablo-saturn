@@ -549,3 +549,51 @@
 +#endif
 +
  } // namespace devilution
+--- a/Source/automap.cpp
++++ b/Source/automap.cpp
+@@ -4,6 +4,9 @@
+  * Implementation of the in-game map overlay.
+  */
+ #include "automap.h"
++#ifdef DIABLO_UI
++#include "ui.h"
++#endif
+ 
+ #include <algorithm>
+ #include <cstdint>
+@@ -979,6 +982,11 @@
+  */
+ void DrawAutomapTile(const Surface &out, Point center, Point map)
+ {
++#ifdef DIABLO_UI
++	constexpr int Reach = 48;	/* a tile's farthest dot, at the scale of 50 */
++	if (center.y < -Reach || center.y >= out.h() + Reach)
++		return;
++#endif
+ 	uint8_t colorBright = MapColorsBright;
+ 	uint8_t colorDim = MapColorsDim;
+ 	const MapExplorationType explorationType = static_cast<MapExplorationType>(AutomapView[std::clamp(map.x, 0, DMAXX - 1)][std::clamp(map.y, 0, DMAXY - 1)]);
+@@ -1264,7 +1272,11 @@
+ 	} else {
+ 		screen = {
+ 			gnScreenWidth / 2,
++#ifdef DIABLO_UI
++			(gnScreenHeight - GetMainPanel().size.height) / 2 - ui_window_top()
++#else
+ 			(gnScreenHeight - GetMainPanel().size.height) / 2
++#endif
+ 		};
+ 	}
+ 	screen += AmOffset(AmWidthOffset::None, AmHeightOffset::HalfTileDown);
+@@ -1426,7 +1438,11 @@
+  */
+ void DrawAutomapText(const Surface &out)
+ {
++#ifdef DIABLO_UI
++	Point linePosition { 24, 16 - ui_window_top() };	/* a television hides the edges */
++#else
+ 	Point linePosition { 8, 8 };
++#endif
+ 
+ 	auto advanceLine = [&](int numLines = 1) {
+ 		linePosition.y += 15 * numLines;

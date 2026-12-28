@@ -1,0 +1,78 @@
+1613 shot 1
+1614 anew
+1615 shot 101
+1621 shot 2
+1622 anew
+1623 shot 102
+1629 shot 3
+1630 anew
+1631 shot 103
+1637 shot 4
+1638 anew
+1639 shot 104
+1645 shot 5
+1646 anew
+1647 shot 105
+1653 shot 6
+1654 anew
+1655 shot 106
+1661 shot 7
+1662 anew
+1663 shot 107
+1680 shot 8
+1681 anew
+1682 shot 108
+1699 shot 9
+1700 anew
+1701 shot 109
+1707 shot 10
+1708 anew
+1709 shot 110
+1715 shot 11
+1716 anew
+1717 shot 111
+1723 shot 12
+1724 anew
+1725 shot 112
+1731 shot 13
+1732 anew
+1733 shot 113
+1739 shot 14
+1740 anew
+1741 shot 114
+1747 shot 15
+1748 anew
+1749 shot 115
+1755 shot 16
+1756 anew
+1757 shot 116
+1763 shot 17
+1764 anew
+1765 shot 117
+1771 shot 18
+1772 anew
+1773 shot 118
+1779 shot 19
+1780 anew
+1781 shot 119
+1787 shot 20
+1788 anew
+1789 shot 120
+1795 shot 21
+1796 anew
+1797 shot 121
+1803 shot 22
+1804 anew
+1805 shot 122
+1811 shot 23
+1812 anew
+1813 shot 123
+1819 shot 24
+1820 anew
+1821 shot 124
+1827 shot 25
+1828 anew
+1829 shot 125
+1835 shot 26
+1836 anew
+1837 shot 126

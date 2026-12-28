@@ -32,11 +32,11 @@ def gather(root, inside, ends):
 # Every class's tables stay: LoadClassesAttributes reads each class of classdat.tsv, the shareware's or not.
 tables = gather(os.path.join(sys.argv[1], "assets"), "txtdata", (".tsv",))
 files = {}
-for inside, ends in (("levels/l1data", (".sol", ".til", ".min", ".dun")), ("levels/towndata", (".sol", ".til", ".min", ".dun")),
+for inside, ends in (("levels/l1data", (".sol", ".til", ".min", ".dun", ".amp")), ("levels/towndata", (".sol", ".til", ".min", ".dun")),
 		("monsters", (".trn",))):
 	files.update(gather(sys.argv[2], inside, ends))
-# The town by tiles of the map: DevilutionX's own, and InitTown reads it.
-files.update(gather(os.path.join(sys.argv[1], "assets"), "levels/towndata", ("automap.dun",)))
+# The town by tiles of the map, and what each is on it: DevilutionX's own. InitTown and InitAutomap read them.
+files.update(gather(os.path.join(sys.argv[1], "assets"), "levels/towndata", ("automap.dun", "automap.amp")))
 # InitTowners reads its tables each time the hero comes to the town.
 files.update(gather(os.path.join(sys.argv[1], "assets"), "txtdata/towners", (".tsv",)))
 

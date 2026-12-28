@@ -27,8 +27,6 @@ diablo = once(diablo, """	assert(pDungeonCels == nullptr);
 	constexpr int SpecialCelWidth = 64;
 """)
 diablo = once(diablo, "	RETURN_IF_ERROR(LoadTrns());\n", "	if (!HeadlessMode)\n		RETURN_IF_ERROR(LoadTrns());\n")
-# The map isn't drawn: what is known of a level is still kept, and saved with it.
-diablo = once(diablo, "	InitAutomap();\n", "	if (!HeadlessMode)\n		InitAutomap();\n	else\n		memset(AutomapView, 0, sizeof(AutomapView));\n")
 # Nor its table, 44 KB of low work RAM: with nobody to call this, the linker leaves both out.
 diablo = once(diablo, "	SetDungeonMicros(pDungeonCels, MicroTileLen);\n", "")
 diablo = once(diablo, """	if (leveltype != DTYPE_TOWN) {

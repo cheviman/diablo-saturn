@@ -14,8 +14,12 @@ namespace devilution {
 /* platform.h's buttons: the ones held in this tick, and the ones that weren't in the last. */
 extern uint32_t PadHeld, PadPressed, PadReleased;
 
-/* Which line of the pause the pad is on. */
-enum pause_choice : uint8_t { PauseContinue, PauseOptions };
+/* What the pad is on in the pause: one of its lines, or what the main panel has to click on: its left column from the top, and its right one. */
+enum pause_choice : uint8_t {
+	PauseContinue, PauseOptions,
+	PauseCharacter, PauseQuests, PauseMap, PauseMenu,
+	PauseInventory, PauseSpells, PauseSpell
+};
 extern pause_choice PauseChoice;
 
 /* The hero hits where they are, without a step. */

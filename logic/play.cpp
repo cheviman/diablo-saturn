@@ -194,6 +194,13 @@ void ActionStart(GameActionType type, void (*perform)())
 	perform();
 }
 
+void PanelToggle(GameActionType type)
+{
+	ControllerActionHeld = GameActionType_NONE;
+	LastPlayerAction = PlayerActionType::None;
+	ProcessGameAction(GameAction { type });
+}
+
 /* The panels, as the original opens and closes them for a pad: the hand goes on what opens, and what it holds is put down before the
  * inventory closes. The same button closes what it opened. */
 bool WindowToggle()
@@ -209,33 +216,92 @@ bool WindowToggle()
 		type = GameActionType_TOGGLE_QUICK_SPELL_MENU;
 	if (type == GameActionType_NONE)
 		return false;
-	ControllerActionHeld = GameActionType_NONE;
-	LastPlayerAction = PlayerActionType::None;
-	ProcessGameAction(GameAction { type });
+	PanelToggle(type);
 	return true;
+}
+
+/* The cross in the pause: up and down inside a column, and the lines are between the panel's two. */
+void PauseMove()
+{
+	static constexpr struct {
+		pause_choice first, last;
+	} Columns[] = { { PauseCharacter, PauseMenu }, { PauseContinue, PauseOptions }, { PauseInventory, PauseSpell } };
+	int column = PauseChoice >= PauseInventory ? 2 : PauseChoice >= PauseCharacter ? 0 : 1;
+	int at = PauseChoice;
+
+	if ((PadPressed & (PLATFORM_PAD_LEFT | PLATFORM_PAD_RIGHT)) != 0) {
+		column += (PadPressed & PLATFORM_PAD_LEFT) != 0 ? -1 : 1;
+		if (column < 0 || column > 2)
+			return;
+		at = Columns[column].first;
+	} else if ((PadPressed & PLATFORM_PAD_UP) != 0) {
+		at = at == Columns[column].first ? Columns[column].last : at - 1;
+	} else if ((PadPressed & PLATFORM_PAD_DOWN) != 0) {
+		at = at == Columns[column].last ? Columns[column].first : at + 1;
+	}
+	PauseChoice = static_cast<pause_choice>(at);
+}
+
+/* The map is a page of the pause's and not, as the original's, over the game that goes on: every step of it is the whole window drawn again. */
+void MapActions()
+{
+	constexpr unsigned TicksAStep = 3;
+	static unsigned ticks;
+
+	if ((PadPressed & (PLATFORM_PAD_A | PLATFORM_PAD_B | PLATFORM_PAD_C)) != 0) {
+		AutomapActive = false;
+		return;
+	}
+	ticks = PadPressed != 0 ? 0 : ticks + 1;
+	if (ticks % TicksAStep != 0)
+		return;
+	if ((PadHeld & PLATFORM_PAD_UP) != 0)
+		AutomapUp();
+	if ((PadHeld & PLATFORM_PAD_DOWN) != 0)
+		AutomapDown();
+	if ((PadHeld & PLATFORM_PAD_LEFT) != 0)
+		AutomapLeft();
+	if ((PadHeld & PLATFORM_PAD_RIGHT) != 0)
+		AutomapRight();
 }
 
 /* The pause: START goes on with the game from anywhere, its own buttons whatever the player has chosen for the game's. */
 void PauseActions()
 {
 	bool over = (PadPressed & PLATFORM_PAD_START) != 0;
+	GameActionType opens = GameActionType_NONE;
 
 	if (over) {
 		options_close();
+		AutomapActive = false;
 	} else if (options_opened()) {
 		options_press(PadPressed);
-	} else if ((PadPressed & (PLATFORM_PAD_UP | PLATFORM_PAD_DOWN)) != 0) {
-		PauseChoice = PauseChoice == PauseContinue ? PauseOptions : PauseContinue;
+	} else if (AutomapActive) {
+		MapActions();
+	} else if ((PadPressed & (PLATFORM_PAD_UP | PLATFORM_PAD_DOWN | PLATFORM_PAD_LEFT | PLATFORM_PAD_RIGHT)) != 0) {
+		PauseMove();
+	} else if ((PadPressed & PLATFORM_PAD_B) != 0) {
+		PauseChoice = PauseContinue;
 	} else if ((PadPressed & (PLATFORM_PAD_A | PLATFORM_PAD_C)) != 0) {
-		if (PauseChoice == PauseOptions)
-			options_open();
-		else
-			over = true;
+		switch (PauseChoice) {
+		case PauseContinue: over = true; break;
+		case PauseOptions:
+		case PauseMenu: options_open(); break;
+		case PauseMap: StartAutomap(); break;
+		case PauseCharacter: opens = GameActionType_TOGGLE_CHARACTER_INFO; break;
+		case PauseQuests: opens = GameActionType_TOGGLE_QUEST_LOG; break;
+		case PauseInventory: opens = GameActionType_TOGGLE_INVENTORY; break;
+		case PauseSpells: opens = GameActionType_TOGGLE_SPELL_BOOK; break;
+		case PauseSpell: opens = GameActionType_TOGGLE_QUICK_SPELL_MENU; break;
+		}
 	}
-	if (over) {
+	if (over || opens != GameActionType_NONE) {
 		PauseMode = 0;
 		platform_pad_plain(false);
 	}
+	/* The game goes on with it open, as with the buttons that open it in the game. */
+	if (opens != GameActionType_NONE)
+		PanelToggle(opens);
 }
 
 /* InitPadmapActions (diablo.cpp), by the Saturn's buttons. */

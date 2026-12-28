@@ -23,6 +23,6 @@ for step in script.split(","):
 	frame, _, buttons = step.partition(":")
 	events.append((int(frame), buttons))
 text = emulator.run(os.path.join(HERE, os.environ.get("B", "build-pad"), "play.cue"), os.path.join(HERE, "out", name), frames, events, sys.argv[4:])
-with open(os.path.join(HERE, "out", name + ".txt"), "w", newline="\n") as f:
+with open(os.path.join(HERE, "out", name + ".txt"), "w", newline="\n", encoding="utf-8") as f:
 	f.write(text)
 print("%d changes of the pad, %d sums" % (text.count("\npad "), text.count("\nsum ")))

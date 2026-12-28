@@ -79,6 +79,8 @@ int ui_quest_selected();
 bool ui_store_full();
 const char *ui_msg_poll(int *width, int *height);
 uint32_t ui_qtext_id();
+/* The window's row that the surface which is being drawn on begins at. */
+int ui_window_top();
 int ui_qtext_scroll();
 void ui_qtext_content(const Surface &out);
 

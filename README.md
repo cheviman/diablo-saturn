@@ -124,6 +124,13 @@ The buttons as they are at first; the options change them:
 | L + Z, L + R, L + C | quests, spell book, spell to use |
 | START | pause; after dying, back to the town |
 
+In the pause the cross goes from its lines to the panel's six buttons, left and right, and to the spell under them: the one it is on has a
+frame, A opens it and the game goes on. MAP is a page of the pause: the original's automap, moved with the cross and closed with B.
+
+- **The pause doesn't blink:** the VDP1 shows the window out of the memory it is drawn in, and one that was cleared and drawn anew at
+  every step lost its lines for two fields. A step draws only the lines that change, 32 rows at a time in other memory
+  (`game/ui.cpp`, `BandsDraw`). `tests/ui/hud.txt` compares every step with the window drawn whole.
+
 - **The control:** the disc sends each change of the pad with its tick and a sum of the game's state every 100 ticks. The PC plays that same
   text (`tests/play/replay.sh`) and has to give the same sums: the picture, the panel and the sound may change nothing.
 - **Memory:** level 1 with all of the shareware's kinds is 4.7 MB as packed, and the cartridge has 4. The tiles, the objects and the
@@ -181,7 +188,8 @@ Not done: splitting gold; items over monster level 16 have no picture of their o
 
 Before all: `upstream/`, `data/`, `out/` and the discs aren't in the repository. The tools expect the emulator's checks of the
 other projects beside this folder (`D:/vs-cheviman`), whose paths are written in them. Janus goes in `janus/`, which isn't in the
-repository either: saturn-fullset's 9651dfd1c, installed there with a copy of its toolchain (`cmake --install <build> --prefix janus`);
+repository either: saturn-fullset's 9651dfd1c with the wait of https://github.com/cheviman/saturn-fullset/issues/1113 over it (without it the slave
+SH-2 runs some 300,000 instructions a frame for nothing, which a PC's emulator pays), installed there with a copy of its toolchain (`cmake --install <build> --prefix janus`);
 `JANUS=<folder>` takes another one. An earlier one makes a disc that doesn't start in a chevoz from f594fbda on, whose CD block answers a
 setting sent too soon with WAIT (https://github.com/cheviman/saturn-fullset/issues/1107). After changing Janus the build's folder is
 cleaned first: ninja doesn't see that its libraries are others.
@@ -207,6 +215,7 @@ Both, after the logic's first two and the picture's first:
 
 The played game, after the above:
 
+	py -3.14t tools/packlogic.py upstream/devilutionx data/spawn data/disc/LOGIC2.BIN data/disc/TABLES.BIN
 	py -3.14t tools/make_play.py && py -3.14t tools/make_ui.py
 	LEVEL=0 sh logic/ui-pc.sh	(in WSL: packui.py takes a picture that it makes)
 	py -3.14t tools/packlang.py	(says which texts have no Spanish)

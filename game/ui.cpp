@@ -8,11 +8,13 @@
 #include "ui.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <optional>
 
 #include <SDL3/SDL.h>
 
+#include "automap.h"
 #include "control/control.hpp"
 #include "control/control_flasks.hpp"
 #include "controls/plrctrls.h"
@@ -304,6 +306,9 @@ bool StoreShown()
 	return IsPlayerInStore() && !qtextflag;
 }
 
+/* Where the surface that is being drawn on begins in the window: 0, or a band's first row. */
+int WindowTop;
+
 /* The character panel's lambdas clamp the player's stat points as they are read, and the logic must not see that. */
 template <typename F>
 void KeepingStatPoints(F &&draw)
@@ -436,19 +441,60 @@ uint32_t OverSignature()
 	}
 	if (MyPlayerIsDead)
 		add(13, 1);
+	if (AutomapActive)
+		add(17, static_cast<uint32_t>(AutomapOffset.deltaX << 16 ^ (AutomapOffset.deltaY & 0xFFFF)));
 	if (PauseMode != 0) {
-		add(14, PauseChoice);
+		add(14, options_opened());
 		add(15, options_lost());
 		if (options_opened()) {
 			const options_page_t &page = *options_page();
-			add(16, page.count << 8 | page.chosen);
-			for (unsigned i = 0; i < page.count; i++) {
-				if (page.rows[i].value != nullptr)
-					hash.add(std::string_view(page.rows[i].value));
-			}
+			add(16, page.count);
+			hash.add(std::string_view(page.heading));
 		}
 	}
 	return any ? hash.value | 1 : 0;
+}
+
+/* The lines that the pad goes through in the pause are apart from the rest: a step changes two of them, and the window isn't made anew. */
+constexpr int PauseContinueY = 204, PauseOptionsY = 236;
+constexpr int OptionsPitch = 25, OptionsHeadingHeight = 34;
+
+struct PauseRows {
+	uint32_t hash[OPTIONS_ROWS];
+	int16_t y[OPTIONS_ROWS];
+	unsigned count;
+} Rows;
+
+int OptionsTop(const options_page_t &page)
+{
+	return 177 - (OptionsHeadingHeight + static_cast<int>(page.count - 1) * OptionsPitch) / 2;
+}
+
+PauseRows RowsNow()
+{
+	PauseRows rows = {};
+	if (PauseMode == 0 || AutomapActive || MyPlayerIsDead)
+		return rows;
+	if (!options_opened()) {
+		rows.count = 2;
+		rows.y[0] = PauseContinueY;
+		rows.y[1] = PauseOptionsY;
+		rows.hash[0] = PauseChoice == PauseContinue;
+		rows.hash[1] = PauseChoice == PauseOptions;
+		return rows;
+	}
+	const options_page_t &page = *options_page();
+	rows.count = page.count;
+	for (unsigned i = 0; i < page.count; i++) {
+		Hash hash;
+		hash.add(i == page.chosen);
+		hash.add(std::string_view(page.rows[i].label));
+		if (page.rows[i].value != nullptr)
+			hash.add(std::string_view(page.rows[i].value));
+		rows.hash[i] = hash.value;
+		rows.y[i] = static_cast<int16_t>(OptionsTop(page) + OptionsHeadingHeight + static_cast<int>(i) * OptionsPitch);
+	}
+	return rows;
 }
 
 void DrawLeft(uint8_t *dots, Area &area)
@@ -498,7 +544,7 @@ void DeathText(const Surface &out)
 /* A line of the pause's, y its middle. */
 void PauseLine(const Surface &out, std::string_view text, int x, int width, int y, UiFlags flags)
 {
-	DrawString(out, text, { { x, y - 13 }, { width, 0 } }, { .flags = flags | UiFlags::FontSize24, .spacing = 1 });
+	DrawString(out, text, { { x, y - 13 - WindowTop }, { width, 0 } }, { .flags = flags | UiFlags::FontSize24, .spacing = 1 });
 }
 
 /* The game's own gold is darker than its white: what is chosen would be the one that is seen the least. */
@@ -507,14 +553,14 @@ constexpr UiFlags ColorOf(bool chosen) { return chosen ? UiFlags::ColorButtonfac
 /* The same page as the title's, in the box of the quests' words. */
 void DrawOptions(const Surface &out)
 {
-	constexpr int Left = 56, Width = UI_WIDTH - 2 * Left, Pitch = 25, HeadingHeight = 34;
+	constexpr int Left = 56, Width = UI_WIDTH - 2 * Left;
 	const options_page_t &page = *options_page();
-	int y = 177 - (HeadingHeight + static_cast<int>(page.count - 1) * Pitch) / 2;
+	int y = OptionsTop(page);
 
 	DrawQTextBack(out);
-	DrawString(out, page.heading, { { 0, y - 15 }, { UI_WIDTH, 0 } }, { .flags = UiFlags::FontSize30 | UiFlags::ColorButtonface | UiFlags::AlignCenter });
-	y += HeadingHeight;
-	for (unsigned i = 0; i < page.count; i++, y += Pitch) {
+	DrawString(out, page.heading, { { 0, y - 15 - WindowTop }, { UI_WIDTH, 0 } }, { .flags = UiFlags::FontSize30 | UiFlags::ColorButtonface | UiFlags::AlignCenter });
+	y += OptionsHeadingHeight;
+	for (unsigned i = 0; i < page.count; i++, y += OptionsPitch) {
 		const options_row_t &row = page.rows[i];
 		const bool chosen = i == page.chosen;
 		if (row.value == nullptr) {
@@ -528,15 +574,76 @@ void DrawOptions(const Surface &out)
 
 void DrawPause(const Surface &out)
 {
-	DrawString(out, _("Pause"), { { 0, 88 }, { UI_WIDTH, 0 } },
+	DrawString(out, _("Pause"), { { 0, 88 - WindowTop }, { UI_WIDTH, 0 } },
 	    { .flags = UiFlags::FontSize42 | UiFlags::ColorGold | UiFlags::AlignCenter, .spacing = 2 });
 	if (const char *said = options_lost() ? "The options could not be kept" : GameSaveSaid(); said != nullptr)
 		PauseLine(out, _(said), 0, UI_WIDTH, 156, UiFlags::ColorWhite | UiFlags::AlignCenter);
 	const auto choice = [&out](std::string_view text, bool chosen, int y) {
 		PauseLine(out, chosen ? StrCat("> ", text, " <") : std::string(text), 0, UI_WIDTH, y, ColorOf(chosen) | UiFlags::AlignCenter);
 	};
-	choice(_("Continue"), PauseChoice == PauseContinue, 204);
-	choice(_("Options"), PauseChoice == PauseOptions, 236);
+	choice(_("Continue"), PauseChoice == PauseContinue, PauseContinueY);
+	choice(_("Options"), PauseChoice == PauseOptions, PauseOptionsY);
+	PauseLine(out, _("Left, right: the panel's buttons"), 0, UI_WIDTH, 276, UiFlags::ColorGold | UiFlags::AlignCenter);
+}
+
+/* The map alone: the side panels are left out, and the original would put its middle beside them. */
+void __attribute__((noinline)) MapPageDraw(const Surface &out)
+{
+	bool *const flags[] = { &invflag, &SpellbookFlag, &CharFlag, &QuestLogIsOpen };
+	bool were[4];
+
+	for (int i = 0; i < 4; i++) {
+		were[i] = *flags[i];
+		*flags[i] = false;
+	}
+	DrawAutomap(out);
+	for (int i = 0; i < 4; i++)
+		*flags[i] = were[i];
+}
+
+/* What `draw` draws between two rows of the window, a band at a time in other memory: the VDP1 goes on showing the window meanwhile, and
+ * one that is cleared and drawn where it is shown blinks. False: there isn't the memory. */
+bool BandsDraw(uint8_t *dots, int x0, int x1, int y0, int y1, void (*draw)(const Surface &out))
+{
+	constexpr int BandHeight = 32;
+	uint8_t *const band = static_cast<uint8_t *>(std::malloc(UI_WIDTH * BandHeight));
+	if (band == nullptr)
+		return false;
+
+	SDL_Surface surface = {};
+	SurfaceSet(surface, band, UI_WIDTH, BandHeight);
+	for (int top = y0; top < y1; top += BandHeight) {
+		std::memset(band, 0, UI_WIDTH * BandHeight);
+		WindowTop = top;
+		draw(Surface(&surface, SDL_Rect { 0, 0, UI_WIDTH, BandHeight }));
+		for (int y = 0; y < BandHeight && top + y < y1; y++)
+			std::memcpy(dots + (top + y) * UI_WIDTH + x0, band + y * UI_WIDTH + x0, x1 - x0);
+	}
+	WindowTop = 0;
+	std::free(band);
+	return true;
+}
+
+/* The pause's lines that aren't what they were. False: the window has to be drawn whole, for something lies under them. */
+bool RowsDraw(uint8_t *dots, const PauseRows &rows)
+{
+	constexpr int Above = 14, Below = 14;
+	int y0 = UI_WINDOW_H, y1 = 0;
+
+	for (unsigned i = 0; i < rows.count; i++) {
+		if (rows.hash[i] == Rows.hash[i])
+			continue;
+		y0 = std::min(y0, rows.y[i] - Above);
+		y1 = std::max(y1, rows.y[i] + Below);
+	}
+	if (Messaging)
+		return false;
+	/* The options' box is opaque between these. */
+	if (options_opened())
+		return BandsDraw(dots, 32, 608, y0, y1, DrawOptions);
+	if (IsLeftPanelOpen() || IsRightPanelOpen() || SpellSelectFlag || IsPlayerInStore() || qtextflag)
+		return false;
+	return BandsDraw(dots, 0, UI_WIDTH, y0, y1, DrawPause);
 }
 
 void DrawOver(Area &area)
@@ -587,7 +694,7 @@ void DrawOver(Area &area)
 			area.add(24, 24, 592, 304);
 		} else {
 			DrawPause(out);
-			area.add(0, 80, UI_WIDTH, 176);
+			area.add(0, 80, UI_WIDTH, 216);
 		}
 	}
 }
@@ -668,8 +775,13 @@ constexpr ui_box BeltArea = { 205, 21, 232, 28 };
 constexpr ui_box SpellArea = { 565, 80, 56, 56 };
 constexpr ui_box InfoArea = { 177, 62, 288, 64 };
 
+/* What the pause's choice goes round of, from PauseCharacter on: control_panel.cpp's MainPanelButtonRect, 16 rows lower here, and the spell. */
+constexpr int MarkGap = 2;
+constexpr ui_box MarkedAreas[] = { { 9, 25, 71, 20 }, { 9, 51, 71, 20 }, { 9, 91, 71, 20 }, { 9, 117, 71, 20 },
+	{ 560, 25, 71, 20 }, { 560, 51, 71, 20 }, SpellArea };
+
 struct Parts {
-	uint32_t life, mana, belt, spell, info, infoAfter;
+	uint32_t life, mana, belt, spell, info, infoAfter, marked;
 	const uint8_t *panel;
 } Bottom;
 
@@ -803,6 +915,18 @@ uint32_t InfoSignature()
 	return hash.value;
 }
 
+/* The one of MarkedAreas that the pause is on, from 1; 0, none. */
+uint32_t MarkedNow()
+{
+	return PauseMode != 0 && !options_opened() && !AutomapActive && PauseChoice >= PauseCharacter ? PauseChoice - PauseCharacter + 1u : 0;
+}
+
+ui_box MarkBox(uint32_t marked)
+{
+	const ui_box &area = MarkedAreas[marked - 1];
+	return { area.x - MarkGap, area.y - MarkGap, area.w + 2 * MarkGap, area.h + 2 * MarkGap };
+}
+
 uint32_t BottomDraw(uint8_t *dots, const uint8_t *panel, const CursorWanted &cursor, bool cursorMoved)
 {
 	Touched touched;
@@ -850,11 +974,24 @@ uint32_t BottomDraw(uint8_t *dots, const uint8_t *panel, const CursorWanted &cur
 		DrawInvBelt(out);
 		touched.add(BeltArea);
 	}
-	if (all || spell != Bottom.spell) {
+	const uint32_t marked = MarkedNow();
+	const bool markChanged = all || marked != Bottom.marked;
+	if (markChanged && !all && Bottom.marked != 0) {
+		const ui_box box = MarkBox(Bottom.marked);
+		BottomRestore(dots, panel, box);
+		touched.add(box);
+	}
+	if (all || spell != Bottom.spell || (markChanged && Bottom.marked == PauseSpell - PauseCharacter + 1u)) {
 		BottomRestore(dots, panel, SpellArea);
 		DrawSpell(out);
 		touched.add(SpellArea);
 	}
+	if (marked != 0 && (markChanged || spell != Bottom.spell)) {
+		const ui_box box = MarkBox(marked);
+		UnsafeDrawBorder2px(out, { { box.x, BottomTop + box.y }, { box.w, box.h } }, PAL16_YELLOW + 2);
+		touched.add(box);
+	}
+	Bottom.marked = marked;
 	Bottom.life = life;
 	Bottom.mana = mana;
 	Bottom.belt = belt;
@@ -1036,8 +1173,14 @@ void UnsafeDrawBorder2px(const Surface &out, Rectangle rect, uint8_t color)
 /* display.cpp's: the original's screen, not moved. */
 const Rectangle &GetUIRectangle()
 {
-	static const Rectangle Rect { { 0, 0 }, { UI_WIDTH, ScreenHeight } };
+	static Rectangle Rect { { 0, 0 }, { UI_WIDTH, ScreenHeight } };
+	Rect.position.y = -WindowTop;
 	return Rect;
+}
+
+int ui_window_top()
+{
+	return WindowTop;
 }
 
 } // namespace devilution
@@ -1123,7 +1266,10 @@ extern "C" uint32_t ui_draw(uint8_t *window, uint8_t *bottom, const uint8_t *pan
 	const uint32_t scroll = qtextflag ? static_cast<uint32_t>(ui_qtext_scroll()) : 0;
 
 	/* A message over a scrolling text is drawn over it again. */
-	const bool full = over != Window.over || (over != 0 && (left != Window.left || right != Window.right))
+	const PauseRows rows = RowsNow();
+	const bool stepped = over == Window.over && left == Window.left && right == Window.right && rows.count == Rows.count
+	    && std::memcmp(rows.hash, Rows.hash, sizeof(rows.hash)) != 0;
+	const bool full = over != Window.over || (stepped && !RowsDraw(window, rows)) || (over != 0 && (left != Window.left || right != Window.right))
 	    || (Messaging && scroll != Window.scroll);
 	const bool changes = full || left != Window.left || right != Window.right || scroll != Window.scroll;
 	const bool cursorMoved = cursor.hash != Cursor.hash || cursor.bottom != Cursor.bottom;
@@ -1136,7 +1282,16 @@ extern "C" uint32_t ui_draw(uint8_t *window, uint8_t *bottom, const uint8_t *pan
 			CursorCopy(window, Cursor.box, UI_WINDOW_H, true);
 	}
 
-	if (full) {
+	Rows = rows;
+	if (full && AutomapActive) {
+		/* The side panels are left out. */
+		if (!BandsDraw(window, 0, UI_WIDTH, 0, UI_WINDOW_H, MapPageDraw)) {
+			Clear(window, { 0, 0, UI_WIDTH, UI_WINDOW_H });
+			MapPageDraw(WindowSurface());
+		}
+		Window.area = {};
+		Window.area.add(0, 0, UI_WIDTH, UI_WINDOW_H);
+	} else if (full) {
 		Clear(window, Window.box);
 		Window.area = {};
 		DrawLeft(window, Window.area);
@@ -1175,7 +1330,7 @@ extern "C" uint32_t ui_draw(uint8_t *window, uint8_t *bottom, const uint8_t *pan
 		CursorDraw(cursor);
 		area.add(cursor.box.x, cursor.box.y, cursor.box.w, cursor.box.h);
 	}
-	const bool windowChanged = changes || (cursorMoved && ((cursor.hash != 0 && !cursor.bottom) || (Cursor.hash != 0 && !Cursor.bottom)));
+	const bool windowChanged = changes || stepped || (cursorMoved && ((cursor.hash != 0 && !cursor.bottom) || (Cursor.hash != 0 && !Cursor.bottom)));
 	if (windowChanged) {
 		Window.box = area.box(UI_WINDOW_H);
 		drawn |= UI_WINDOW;

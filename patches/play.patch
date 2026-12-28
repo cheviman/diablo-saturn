@@ -61,18 +61,6 @@
  	ClearClxDrawCache();
  
  	IncProgress();
-@@ -3542,7 +3558,10 @@
- 
- 	IncProgress();
- 
--	InitAutomap();
-+	if (!HeadlessMode)
-+		InitAutomap();
-+	else
-+		memset(AutomapView, 0, sizeof(AutomapView));
- 
- 	if (leveltype != DTYPE_TOWN && lvldir != ENTRY_LOAD) {
- 		InitLighting();
 --- a/Source/towners.cpp
 +++ b/Source/towners.cpp
 @@ -99,8 +99,8 @@

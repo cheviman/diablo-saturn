@@ -2,3 +2,4 @@
 engine/render/clx_render.cpp
 engine/render/text_render.cpp
 engine/surface.cpp
+engine/render/automap_render.cpp

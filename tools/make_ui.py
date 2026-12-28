@@ -212,4 +212,12 @@ text = include(text_get(SOURCE + "stores.cpp"), '#include "stores.h"\n')
 text = before_end(text, "bool ui_store_full()\n{\n	return IsTextFullSize;\n}\n")
 put("stores.cpp", text)
 
+# The map a band of the window at a time (game/ui.cpp's BandsDraw), and only the tiles that reach it.
+text = include(text_get(SOURCE + "automap.cpp"), '#include "automap.h"\n')
+text = change(text, "			(gnScreenHeight - GetMainPanel().size.height) / 2\n", "			(gnScreenHeight - GetMainPanel().size.height) / 2 - ui_window_top()\n")
+text = change(text, "	Point linePosition { 8, 8 };\n", "	Point linePosition { 24, 16 - ui_window_top() };	/* a television hides the edges */\n")
+head = "void DrawAutomapTile(const Surface &out, Point center, Point map)\n{\n"
+text = once(text, head, head + "#ifdef DIABLO_UI\n	constexpr int Reach = 48;	/* a tile's farthest dot, at the scale of 50 */\n	if (center.y < -Reach || center.y >= out.h() + Reach)\n		return;\n#endif\n")
+put("automap.cpp", text)
+
 files_write("patched-play", "ui.patch", files)

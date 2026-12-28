@@ -49,6 +49,7 @@ OWN = {
 	"Not saved: the memory is not formatted": "Sin guardar: la memoria no tiene formato",
 	"Not saved: the memory gave an error": "Sin guardar: la memoria dio un error",
 	"The options could not be kept": "No se guardaron las opciones",
+	"Left, right: the panel's buttons": "Izquierda, derecha: botones del panel",
 	"Press START to restart in town.": "Presiona START para volver al pueblo.", "Hero": "Héroe",
 	"fires quick arrows": "dispara flechas rápidas", "fires fast arrows": "dispara flechas veloces",
 }

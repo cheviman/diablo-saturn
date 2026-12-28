@@ -5,6 +5,7 @@ out/
 upstream/
 # Janus as installed for it (README.md, Steps).
 janus/
+janus-*/
 # Made by tools/make_fast.py, make_play.py and make_ui.py; the difference is in patches/.
 patched/
 patched-play/
