@@ -5,6 +5,7 @@
  *    Created:      26-12-2026
  *    Author:       Sebastian Toyos
  */
+#include "padart.h"
 #include "ui.h"
 
 #include <algorithm>
@@ -491,6 +492,15 @@ int OptionsTop(const options_page_t &page)
 	return 177 - (OptionsHeadingHeight + static_cast<int>(page.count - 1) * OptionsPitch) / 2;
 }
 
+/* The pad of the CONTROLS page, in the middle of its keys' lines. */
+constexpr int PadLeft = 32;
+OptionalOwnedClxSpriteList PadArt;
+
+int PadTop(const options_page_t &page)
+{
+	return OptionsTop(page) + OptionsHeadingHeight + (static_cast<int>(PADART_KEYS - 1) * OptionsPitch - PADART_HEIGHT) / 2;
+}
+
 PauseRows RowsNow()
 {
 	PauseRows rows = {};
@@ -579,18 +589,30 @@ constexpr UiFlags ColorOf(bool chosen) { return chosen ? UiFlags::ColorButtonfac
 /* The same page as the title's, in the box of the quests' words. */
 void DrawOptions(const Surface &out)
 {
-	constexpr int Left = 56, Width = UI_WIDTH - 2 * Left;
 	const options_page_t &page = *options_page();
+	/* As in game/title.c: the pad at the left, and the lines beside it. */
+	const int Left = page.pad ? 324 : 56, Width = page.pad ? 280 : UI_WIDTH - 2 * Left;
 	int y = OptionsTop(page);
 
 	DrawQTextBack(out);
 	DrawString(out, page.heading, { { 0, y - 15 - WindowTop }, { UI_WIDTH, 0 } }, { .flags = UiFlags::FontSize30 | UiFlags::ColorButtonface | UiFlags::AlignCenter });
 	y += OptionsHeadingHeight;
+	if (page.pad) {
+		const int top = PadTop(page) - WindowTop;
+		/* A sprite is put by its lowest row. */
+		ClxDraw(out, { PadLeft, top + PADART_HEIGHT - 1 }, (*PadArt)[0]);
+		if (page.chosen < PADART_KEYS) {
+			const auto &lit = PADART_LIT[page.chosen];
+			ClxDraw(out, { PadLeft + lit.x, top + lit.y + lit.height - 1 }, (*PadArt)[1 + page.chosen]);
+		}
+	}
 	for (unsigned i = 0; i < page.count; i++, y += OptionsPitch) {
 		const options_row_t &row = page.rows[i];
 		const bool chosen = i == page.chosen;
 		if (row.value == nullptr) {
-			PauseLine(out, chosen ? StrCat("> ", row.label, " <") : std::string(row.label), 0, UI_WIDTH, y, ColorOf(chosen) | UiFlags::AlignCenter);
+			/* Beside the pad the longest one has no room for the marks. */
+			PauseLine(out, chosen && !page.pad ? StrCat("> ", row.label, " <") : std::string(row.label), page.pad ? Left : 0, page.pad ? Width : UI_WIDTH, y,
+			    ColorOf(chosen) | UiFlags::AlignCenter);
 			continue;
 		}
 		PauseLine(out, row.label, Left, Width, y, ColorOf(chosen));
@@ -664,6 +686,11 @@ bool RowsDraw(uint8_t *dots, const PauseRows &rows)
 			continue;
 		y0 = std::min(y0, rows.y[i] - Above);
 		y1 = std::max(y1, rows.y[i] + Below);
+		/* A key that is lit, or no longer, is on the pad too. */
+		if (options_opened() && options_page()->pad && i < PADART_KEYS) {
+			y0 = std::min(y0, PadTop(*options_page()) + PADART_LIT[i].y);
+			y1 = std::max(y1, PadTop(*options_page()) + PADART_LIT[i].y + PADART_LIT[i].height);
+		}
 	}
 	if (Messaging)
 		return false;
@@ -1247,6 +1274,7 @@ extern "C" void ui_start(const uint8_t *assets)
 	/* All of these are read where they are (engine/load_clx.cpp). */
 	pChrButtons = LoadClx("data\\charbut.clx");
 	pQLogCel = LoadClx("data\\dot.clx");
+	PadArt = LoadClx("data\\pad.clx");
 	ui_char_background();
 	ui_dur_icons_load();
 	LoadSmallSelectionSpinner();

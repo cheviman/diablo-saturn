@@ -16,6 +16,7 @@ import zlib
 
 sys.path.insert(0, "tools")
 from mpq import Archive
+import padart
 
 SOURCE = "upstream/devilutionx/Source/"
 OWN = "upstream/devilutionx/assets/"
@@ -350,6 +351,7 @@ def infra(table):
 	return table[:DARK] + table[SHADOW:SHADOW + 1] + table[DARK + 1:]
 
 def main():
+	padart.check()
 	panel = cel_frames("ctrlpan/panel8", 640)[0]
 	assert len(panel[1]) == 144, len(panel[1])
 	dot = clx_list([clx_frame(1, [[TRANSPARENT]])])
@@ -371,6 +373,8 @@ def main():
 		"data/spellbkb.clx": cel("data/spellbkb", 76),
 		"data/charbut.clx": cel("data/charbut", [95] + [41] * 8),
 		"data/pentspn2.clx": cel("data/pentspn2", 12),
+		"data/pad.clx": clx_list([clx_frame(len(rows[0]), [[TRANSPARENT if dot is None else dot for dot in row] for row in rows])
+			for rows in padart.indexed(PALETTES[1], BLACK)]),
 		"data/textslid.clx": cel("data/textslid", 12),
 		"data/textbox.clx": cel("data/textbox", 591),
 		"data/textbox2.clx": cel("data/textbox2", 271),

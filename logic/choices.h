@@ -29,6 +29,7 @@ typedef struct options_row {
 typedef struct options_page {
 	const char *heading;
 	uint32_t count, chosen;
+	bool pad;	/* its first rows are platform.h's buttons, in their order: the pad is shown, with the chosen one lit */
 	options_row_t rows[OPTIONS_ROWS];
 } options_page_t;
 

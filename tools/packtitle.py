@@ -22,6 +22,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import padart
+
 ART = "data/spawn/ui_art/"
 OWN = "upstream/devilutionx/assets/fonts/"
 OUT = "data/disc/TITLE.BIN"
@@ -49,6 +52,8 @@ ACCENTS = "áéíóúüñÁÉÍÓÚÜÑ¿¡"
 # The menu, by language.
 MENUS = (("CONTINUE", "NEW GAME", "OPTIONS"), ("CONTINUAR", "NUEVA PARTIDA", "OPCIONES"))
 TEXT_WIDTH, TEXT_LINES = 440, 11
+# The CONTROLS page's: the pad at the left, and its lines beside it.
+PAD_LEFT, PAD_LINES_LEFT, PAD_LINES_WIDTH = 32, 324, 280
 # The menus' own gold and silver are too dark for small letters on a television: these are the game's, by the town's palette.
 LETTERS_PALETTE = "data/spawn/levels/towndata/town.pal"
 
@@ -304,6 +309,13 @@ def build():
 	for rows in lines[4:]:
 		sprite(rows, (len(rows[0]) + 7) & ~7)
 
+	# The pad of the CONTROLS page, and its keys lit.
+	padart.check()
+	with open(LETTERS_PALETTE, "rb") as f:
+		raw = f.read()
+	for rows in padart.indexed(raw, 0):
+		sprite([[None if dot is None else tuple(raw[dot * 3:dot * 3 + 3]) for dot in row] for row in rows], len(rows[0]))
+
 	text, text_height = letters(colours)
 	halves = [max(len(rows[0]) for rows in menu) // 2 for menu in (lines[:3], lines[4:])]
 	focus = [SCREEN_WIDTH // 2 - half - FOCUS_GAP - FOCUS_WIDTH for half in halves] + [SCREEN_WIDTH // 2 + half + FOCUS_GAP for half in halves]
@@ -401,7 +413,7 @@ def show():
 		centred(image, 3, share_y)
 		image.save("out/title/%s.png" % name)
 		print("out/title/%s.png" % name)
-	# The options' first page, by game/title.c's numbers.
+	# The options' CONTROLS page, by game/title.c's numbers, with C chosen.
 	image = back.point(lambda value: max(0, value - 110))
 	columns = struct.unpack_from(">%dH" % (len(GLYPHS) + 1), parts[2])
 	tables = parts[2][2 * (len(GLYPHS) + 1):]
@@ -415,24 +427,25 @@ def show():
 			place = columns[n] * text_height
 			put(image, bytes(tables[gold * SHADES + dot] for dot in letter_dots[place:place + width * text_height]), width, text_height, x, y - text_height // 2)
 			x += width + 1
-	sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 	from packlang import OWN
-	rows = [("Button A", "Attack, talk"), ("Button B", "Use, pick up"), ("Button C", "Cast spell"), ("Button X", "Healing potion"), ("Button Y", "Mana potion"),
-	    ("Button Z", "Inventory"), ("Button L", "Stand ground"), ("Button R", "Character"), ("Original controls", None), ("Back", None)]
-	rows = [(OWN[label], value and OWN.get(value, value)) for label, value in rows]
-	y = (SCREEN_HEIGHT - 46 - 9 * 30) // 2
-	for i, (label, value) in enumerate([(OWN["Controls"], None)] + rows):
-		gold = i in (0, 3)
+	rows = [("A", "Attack, talk"), ("B", "Use, pick up"), ("C", "Cast spell"), ("X", "Healing potion"), ("Y", "Mana potion"), ("Z", "Inventory"),
+	    ("L", "Stand ground"), ("R", "Other spell"), ("Original controls", None), ("Back", None)]
+	y, chosen, pad = (SCREEN_HEIGHT - 46 - 9 * 30) // 2, 2, 4 + FOCUS_FRAMES + 3
+	pad_y = y + 46 + (7 * 30 - padart.HEIGHT) // 2
+	put_sprite(image, pad, PAD_LEFT, pad_y)
+	put_sprite(image, pad + 1 + chosen, PAD_LEFT + padart.boxes()[chosen][0], pad_y + padart.boxes()[chosen][1])
+	write(OWN["Controls"], (SCREEN_WIDTH - width_of(OWN["Controls"])) // 2, y, True)
+	y += 46
+	for i, (label, value) in enumerate(rows):
+		gold = i == chosen
 		if value is None:
-			write(label, 100 + (TEXT_WIDTH - width_of(label)) // 2, y, gold)
+			write(OWN[label], PAD_LINES_LEFT + (PAD_LINES_WIDTH - width_of(OWN[label])) // 2, y, gold)
 		else:
+			value = OWN.get(value, value)
 			value = "< %s >" % value if gold else value
-			write(label, 100, y, gold)
-			write(value, 540 - width_of(value), y, gold)
-		if i == 3:
-			put_sprite(image, 4, 100 - 12 - FOCUS_WIDTH, y - FOCUS_SIZE // 2)
-			put_sprite(image, 4, 552, y - FOCUS_SIZE // 2)
-		y += 30 if i else 46
+			write(label, PAD_LINES_LEFT, y, gold)
+			write(value, PAD_LINES_LEFT + PAD_LINES_WIDTH - width_of(value), y, gold)
+		y += 30
 	image.save("out/title/options.png")
 
 

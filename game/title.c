@@ -22,6 +22,7 @@
 #include <fs/cd/cdfs.h>
 
 #include "bitmap.h"
+#include "padart.h"
 #include "title.h"
 
 #define UNCACHED		0x20000000UL
@@ -29,7 +30,7 @@
 #define ROOM_LEAST		0x200000	/* what tools/packtitle.py checks the in-place unpacking against */
 #define LOGO_FRAMES		15
 #define FOCUS_FRAMES		8
-#define SPRITES			(4 + FOCUS_FRAMES + 3)
+#define SPRITES			(4 + FOCUS_FRAMES + 3 + 1 + PADART_KEYS)
 /* The menu's lines, in its order. */
 #define SPRITE_CONTINUE		0
 #define SPRITE_NEW_GAME		1
@@ -37,6 +38,7 @@
 #define SPRITE_SHARE		3
 #define SPRITE_FOCUS		4
 #define SPRITE_SPANISH		(SPRITE_FOCUS + FOCUS_FRAMES)	/* the menu's three again */
+#define SPRITE_PAD		(SPRITE_SPANISH + 3)		/* and after it its keys, lit */
 #define FOCUS_HEIGHT		42
 #define BLOCK_PICTURE		0
 #define BLOCK_DOTS		1
@@ -55,6 +57,10 @@
 #define TEXT_HEADING		46	/* from the heading's middle to the first line's */
 #define TEXT_SPACING		1	/* dots between two letters */
 #define TEXT_FOCUS_GAP		12
+/* A page with the pad: it is at the left, and the lines beside it. */
+#define PAD_LEFT		32
+#define PAD_LINES_LEFT		324
+#define PAD_LINES_WIDTH		280
 #define TEXT_LINES		(1 + OPTIONS_ROWS)
 #define GLYPH_FIRST		' '
 #define GLYPHS_ASCII		95
@@ -96,6 +102,7 @@ typedef struct font {
 typedef struct text_line {
 	const char *label, *value;
 	bool gold;
+	uint32_t width;			/* of its dots' TEXT_WIDTH, the ones it is put in */
 } text_line_t;
 
 typedef struct title {
@@ -334,16 +341,16 @@ _text_line(title_t *title, uint32_t n, const text_line_t *line)
 	text_line_t * const now = &title->lines[n];
 
 	/* The texts are constants, in each language: another one is at another place. */
-	if ((now->label == line->label) && (now->value == line->value) && (now->gold == line->gold)) {
+	if ((now->label == line->label) && (now->value == line->value) && (now->gold == line->gold) && (now->width == line->width)) {
 		return;
 	}
 	*now = *line;
 	memset(title->line, 0, size);
 	if (line->value == NULL) {
-		(void)_text_draw(title, (TEXT_WIDTH - _text_width(font, line->label)) / 2, line->label, table);
+		(void)_text_draw(title, (line->width - _text_width(font, line->label)) / 2, line->label, table);
 	} else {
 		const char * const before = line->gold ? "< " : "", * const after = line->gold ? " >" : "";
-		uint32_t x = TEXT_WIDTH - _text_width(font, before) - _text_width(font, line->value) - _text_width(font, after);
+		uint32_t x = line->width - _text_width(font, before) - _text_width(font, line->value) - _text_width(font, after);
 
 		(void)_text_draw(title, 0, line->label, table);
 		x = _text_draw(title, x, before, table);
@@ -358,19 +365,31 @@ _options_show(title_t *title, const options_page_t *page, uint32_t spin)
 {
 	const int32_t height = title->header->font_height;
 	int32_t y = (SCREEN_HEIGHT - TEXT_HEADING - ((int32_t)(page->count - 1) * TEXT_PITCH)) / 2;
-	const int32_t left = (SCREEN_WIDTH - TEXT_WIDTH) / 2;
+	const int32_t middle = (SCREEN_WIDTH - TEXT_WIDTH) / 2, left = page->pad ? PAD_LINES_LEFT : middle;
+	const uint32_t width = page->pad ? PAD_LINES_WIDTH : TEXT_WIDTH;
 
-	_text_line(title, 0, &(text_line_t){ .label = page->heading, .gold = true });
+	_text_line(title, 0, &(text_line_t){ .label = page->heading, .gold = true, .width = TEXT_WIDTH });
 	for (uint32_t i = 0; i < page->count; i++) {
-		_text_line(title, i + 1, &(text_line_t){ .label = page->rows[i].label, .value = page->rows[i].value, .gold = (i == page->chosen) });
+		_text_line(title, i + 1, &(text_line_t){ .label = page->rows[i].label, .value = page->rows[i].value, .gold = (i == page->chosen),
+		    .width = width });
 	}
 
 	vdp1_cmdt_t * const list = bitmap_list_start();
 	uint32_t count = BITMAP_LIST_FIRST;
 
+	if (page->pad) {
+		const int32_t top = y + TEXT_HEADING + ((((PADART_KEYS - 1) * TEXT_PITCH) - PADART_HEIGHT) / 2);
+
+		_named_put(title, &list[count++], SPRITE_PAD, PAD_LEFT, top);
+		if (page->chosen < PADART_KEYS) {
+			_named_put(title, &list[count++], SPRITE_PAD + 1 + page->chosen, PAD_LEFT + PADART_LIT[page->chosen].x,
+			    top + PADART_LIT[page->chosen].y);
+		}
+	}
 	for (uint32_t i = 0; i <= page->count; i++) {
-		bitmap_sprite_put(&list[count++], _text_place(title, i), TEXT_WIDTH, height, left, y - (height / 2));
-		if (i == (page->chosen + 1)) {
+		bitmap_sprite_put(&list[count++], _text_place(title, i), TEXT_WIDTH, height, (i == 0) ? middle : left, y - (height / 2));
+		/* Beside the pad there is no room for the pentagrams: what is lit there says which one it is. */
+		if ((i == (page->chosen + 1)) && !page->pad) {
 			const uint32_t focus = title->sprites[SPRITE_FOCUS].width;
 
 			_named_put(title, &list[count++], SPRITE_FOCUS + spin, left - TEXT_FOCUS_GAP - focus, y - (FOCUS_HEIGHT / 2));

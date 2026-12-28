@@ -26,7 +26,8 @@ constexpr const char *FileName = "DIABLO_OPT";
 constexpr uint32_t Magic = 0x444F5031;
 constexpr unsigned Buttons = PLATFORM_PAD_BUTTONS;
 
-constexpr const char *ButtonNames[Buttons] = { "Button A", "Button B", "Button C", "Button X", "Button Y", "Button Z", "Button L", "Button R" };
+/* The letters alone: the pad beside them says what they are. */
+constexpr const char *ButtonNames[Buttons] = { "A", "B", "C", "X", "Y", "Z", "L", "R" };
 /* What logic/play.cpp does with each one, in the same order. */
 constexpr const char *ActionNames[Buttons] = { "Attack, talk", "Use, pick up", "Cast spell", "Healing potion", "Mana potion", "Inventory",
 	"Stand ground", "Other spell" };
@@ -171,13 +172,13 @@ void PageMake()
 	const auto &text = language_text;
 
 	if (Controls) {
-		Page = { text("Controls"), ControlsRows, Chosen, {} };
+		Page = { text("Controls"), ControlsRows, Chosen, true, {} };
 		for (unsigned i = 0; i < Buttons; i++)
-			Page.rows[i] = { text(ButtonNames[i]), text(ActionNames[Now.actions[i]]) };
+			Page.rows[i] = { ButtonNames[i], text(ActionNames[Now.actions[i]]) };
 		Page.rows[ControlsFirst] = { text("Original controls"), nullptr };
 		Page.rows[ControlsBack] = { text("Back"), nullptr };
 	} else {
-		Page = { text("Options"), MainRows, Chosen, {} };
+		Page = { text("Options"), MainRows, Chosen, false, {} };
 		Page.rows[MainLanguage] = { text("Language"), LanguageNames[language_spanish() ? 1 : 0] };
 		Page.rows[MainMusic] = { text("Music volume"), Numbers[Now.music] };
 		Page.rows[MainEffects] = { text("Effects volume"), Numbers[Now.effects] };

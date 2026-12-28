@@ -235,6 +235,7 @@ The played game, after the above:
 	py -3.14t tools/make_play.py && py -3.14t tools/make_ui.py
 	LEVEL=0 sh logic/ui-pc.sh	(in WSL: packui.py takes a picture that it makes)
 	py -3.14t tools/packlang.py	(says which texts have no Spanish)
+	py -3.14t tools/padart.py	(only when the CONTROLS page's pad changes: it draws it, and writes game/padart.h)
 	py -3.14t -I tools/packtitle.py
 	py -3.14t -I tools/packstill.py
 	py -3.14t tools/packui.py
