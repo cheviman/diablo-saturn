@@ -181,7 +181,10 @@ Not done: splitting gold; items over monster level 16 have no picture of their o
 
 Before all: `upstream/`, `data/`, `out/` and the discs aren't in the repository. The tools expect the emulator's checks of the
 other projects beside this folder (`D:/vs-cheviman`), whose paths are written in them. Janus goes in `janus/`, which isn't in the
-repository either: saturn-fullset's main from 6b7ec5b2d on, installed there with a copy of its toolchain; `JANUS=<folder>` takes another one.
+repository either: saturn-fullset's 9651dfd1c, installed there with a copy of its toolchain (`cmake --install <build> --prefix janus`);
+`JANUS=<folder>` takes another one. An earlier one makes a disc that doesn't start in a chevoz from f594fbda on, whose CD block answers a
+setting sent too soon with WAIT (https://github.com/cheviman/saturn-fullset/issues/1107). After changing Janus the build's folder is
+cleaned first: ninja doesn't see that its libraries are others.
 
 	git clone https://github.com/diasurgical/devilutionx upstream/devilutionx
 	git -C upstream/devilutionx checkout 7215ce74272650e14a5250b7ab42360d8629c010
