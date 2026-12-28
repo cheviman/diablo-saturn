@@ -253,6 +253,8 @@ Its control, in WSL, and its runs in the emulator, whose text goes to the first:
 
 	wsl -e sh tests/play/replay.sh
 	sh tests/play/drive-pad.sh	(also drive-actions.sh, drive-save.sh, drive-walk.sh, drive-hunt.sh, drive-start.sh, drive-options.sh, drive-changed.sh, drive-spanish.sh)
+	wsl -e sh tools/mednafen.sh <name> <the disc's folder> <its .cue> 60	(it boots in Mednafen too: a sheet of pictures)
+	py -3.14t -u tools/cost.py 6 old=<disc.cue> new=<disc.cue>	(which of two discs costs the emulator less, in the town)
 
 The picture:
 
