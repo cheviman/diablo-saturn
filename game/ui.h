@@ -18,6 +18,20 @@
 #define UI_TABS_H	24
 #define UI_HUD_H	56
 
+/* An orb's picture (tools/orbs.py), and how many of its first rows change with what is in it. */
+#define UI_ORB_WIDTH	112
+#define UI_ORB_HEIGHT	136
+#define UI_ORB_ROWS	83
+/* The small one, in the HUD's plane. */
+#define UI_ORB_SMALL_WIDTH	36
+#define UI_ORB_SMALL_HEIGHT	44
+#define UI_ORB_SMALL_ROWS	27
+
+/* The parts of the HUD that go elsewhere when the orbs are shown, ui_boxes of its plane. */
+#define UI_SPELL_BOX	{ 56, 0, 56, 56 }
+#define UI_BELT_BOX	{ 116, 26, 232, 28 }
+#define UI_INFO_BOX	{ 352, 0, 232, 56 }
+
 /* What ui_draw() says it redrew. */
 #define UI_WINDOW	1u
 #define UI_HUD		2u
@@ -52,6 +66,13 @@ extern uint32_t ui_draw(uint8_t *window, uint8_t *hud);
 extern uint32_t ui_tabs_cells[UI_TABS_H / 8][3];
 extern bool ui_tabs_shown(void);
 extern void ui_tabs_draw(uint8_t *dots);
+/* The life and the mana in the two large orbs, and not in the plane's small ones: nothing is open that would lie under them. */
+extern bool ui_orbs_shown(void);
+/* The HUD's words would lie over the pause's. */
+extern bool ui_orbs_alone(void);
+/* Both pictures, only the rows that are others now. ui_orbs_lost(): they aren't in that memory any more. */
+extern void ui_orbs_draw(uint8_t *life, uint8_t *mana);
+extern void ui_orbs_lost(void);
 /* The window's dots are all 0 again: the next ui_draw() draws what is open in it anew. */
 extern void ui_window_lost(void);
 /* The quest text has scrolled out: the game closes it (qtextflag), as the original's drawing does by itself. */

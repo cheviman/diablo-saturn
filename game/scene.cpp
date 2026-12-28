@@ -488,6 +488,7 @@ void FrameStart()
 /* What the HUD's plane shows, and the parts that changed go to it. */
 alignas(4) uint8_t HudDots[UI_WIDTH * UI_HUD_H];
 static_assert(UI_HUD_H == VIEW_HUD_HEIGHT && UI_TABS_H == VIEW_TABS_HEIGHT);
+static_assert(UI_ORB_WIDTH == VIEW_ORB_WIDTH && UI_ORB_HEIGHT == VIEW_ORB_HEIGHT);
 
 void PanelsDraw(bool all)
 {
@@ -509,7 +510,12 @@ void PanelsDraw(bool all)
 			std::free(dots);
 		}
 	}
-	view_over_set(tabs, true);
+	if (all)
+		ui_orbs_lost();
+	const bool orbs = ui_orbs_shown();
+	if (orbs)
+		ui_orbs_draw(view_orb_dots(0), view_orb_dots(1));
+	view_over_set(tabs, !orbs ? VIEW_HUD_PLANE : ui_orbs_alone() ? VIEW_HUD_ORBS_ALONE : VIEW_HUD_ORBS);
 	view_window_set(ui_window_box.x, ui_window_box.y, ui_window_box.w, ui_window_box.h);
 	const uint32_t us = platform_time_us();
 	if (us > PanelsLong)

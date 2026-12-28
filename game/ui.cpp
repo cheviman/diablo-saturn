@@ -233,8 +233,8 @@ Surface HudSurface()
 	return Surface(&HudDots, SDL_Rect { 0, 0, UI_WIDTH, UI_HUD_H });
 }
 
-/* From the original's screen to the HUD: its belt (205, 357) goes to (120, 26), and its spell (565, 416) to (16, 0). */
-constexpr Displacement BeltShift = { 120 - BeltX, 26 - 357 }, SpellShift = { 16 - 565, 0 - 416 };
+/* From the original's screen to the HUD: its belt (205, 357) goes to (116, 26), and its spell (565, 416) to (56, 0). */
+constexpr Displacement BeltShift = { 116 - BeltX, 26 - 357 }, SpellShift = { 56 - 565, 0 - 416 };
 
 /* The screen's coordinates over the HUD's memory, for one part of it: what is drawn there may not go out of the HUD. */
 Surface HudSurface(Displacement shift)
@@ -416,6 +416,15 @@ bool DurabilityShown()
 	    != 0;
 }
 
+/* What a window has in its lower part would lie under the large orbs. */
+bool OrbsShown()
+{
+	return !IsLeftPanelOpen() && !IsRightPanelOpen() && !StoreShown() && !qtextflag && !SpellSelectFlag && !AutomapActive && !options_opened();
+}
+
+/* What the original puts in the window's lower corners goes over the orbs. */
+constexpr int OrbsRaise = 72;
+
 /* All that isn't one of the two side panels: it may lie over them, so any change of it redraws the window. */
 uint32_t OverSignature()
 {
@@ -436,12 +445,12 @@ uint32_t OverSignature()
 	if (ShowUniqueItemInfoBox && invflag)
 		add(6, static_cast<uint32_t>(pcursinvitem));
 	if (LevelButtonShown())
-		add(7, LevelButtonDown);
+		add(7, LevelButtonDown | (OrbsShown() ? 2 : 0));
 	if (DurabilityShown()) {
 		const Player &player = *MyPlayer;
 		add(8, Durability(player.InvBody[INVLOC_HEAD]) | Durability(player.InvBody[INVLOC_CHEST]) << 4
 		        | Durability(player.InvBody[INVLOC_HAND_LEFT]) << 8 | Durability(player.InvBody[INVLOC_HAND_RIGHT]) << 12
-		        | (IsRightPanelOpen() ? 1u << 16 : 0));
+		        | (IsRightPanelOpen() ? 1u << 16 : 0) | (OrbsShown() ? 1u << 17 : 0));
 	}
 	if (qtextflag)
 		add(9, ui_qtext_id());
@@ -717,17 +726,15 @@ void DrawOver(Area &area)
 		area.add(24, 24, 272, 304);
 	}
 	if (DurabilityShown()) {
-		DrawDurIcon(out);
-		if (IsRightPanelOpen())
-			area.add(112, 296, 208, 40);
-		else
-			area.add(432, 296, 208, 40);
+		const int raised = OrbsShown() ? OrbsRaise : 0;
+		DrawDurIcon(Surface(&WindowDots, SDL_Rect { 0, -raised, UI_WIDTH, UI_WINDOW_H + raised }));
+		area.add(IsRightPanelOpen() ? 112 : 432, 296 - raised, 208, 40);
 	}
 	if (LevelButtonShown()) {
 		/* 16 rows higher than the original's: the HUD's spell is over the window's last ones. */
-		constexpr int Raised = 16;
-		DrawLevelButton(Surface(&WindowDots, SDL_Rect { 0, -Raised, UI_WIDTH, UI_WINDOW_H + Raised }));
-		area.add(0, 288 - Raised, 120, 64);
+		const int raised = 16 + (OrbsShown() ? OrbsRaise : 0);
+		DrawLevelButton(Surface(&WindowDots, SDL_Rect { 0, -raised, UI_WIDTH, UI_WINDOW_H + raised }));
+		area.add(0, 288 - raised, 120, 64);
 	}
 	if (qtextflag) {
 		DrawQText(out);
@@ -840,14 +847,14 @@ void CursorDraw(const CursorWanted &wanted)
 
 /* The parts of the HUD, in its own coordinates. With a window open its first rows lie over the window's last ones: only the spell and the
  * words' first line go so high. */
-constexpr ui_box SpellArea = { 16, 0, 56, 56 };
-constexpr ui_box LifeArea = { 80, 12, 14, 44 };
-constexpr ui_box ManaArea = { 98, 12, 14, 44 };
-constexpr ui_box HintArea = { 120, 11, 240, 14 };
-constexpr ui_box BeltArea = { 120, 26, 232, 28 };
-constexpr ui_box InfoArea = { 360, 0, 264, 56 };
+constexpr ui_box SpellArea = UI_SPELL_BOX;
+constexpr ui_box LifeArea = { 16, 12, 36, 44 };
+constexpr ui_box ManaArea = { 588, 12, 36, 44 };
+constexpr ui_box HintArea = { 116, 11, 236, 14 };
+constexpr ui_box BeltArea = UI_BELT_BOX;
+constexpr ui_box InfoArea = UI_INFO_BOX;
 /* UpdateHitPointPercentage's whole. */
-constexpr int BarWhole = 81;
+constexpr int LifeWhole = 81;
 
 struct Parts {
 	uint32_t life, mana, belt, spell, info, infoAfter, hint;
@@ -892,19 +899,59 @@ void CellsCheck(const uint8_t *dots, const ui_box &box, Area &changed)
 	}
 }
 
-/* Full at the top, a dot of it for as long as there is anything. */
-void Bar(const Surface &out, const ui_box &box, uint32_t value, uint8_t colour)
-{
-	static constexpr uint8_t Shades[] = { 11, 9, 7, 6, 6, 7, 8, 9, 11, 12 };
-	static_assert(std::size(Shades) == LifeArea.w - 4 && LifeArea.w == ManaArea.w);
-	const int whole = box.h - 4;
-	const int rows = value == 0 ? 0 : std::max(1, static_cast<int>(value) * whole / BarWhole);
+/* What an orb's picture is made of, in tools/orbs.py's file: it full, its first rows with nothing in it, and the colours of the liquid's
+ * edge. */
+struct OrbArt {
+	const uint8_t *full, *empty, *edge;
+	int width, height, rows;
+};
 
-	FillRect(out, box.x, box.y, box.w, box.h, ui_black);
-	FillRect(out, box.x + 1, box.y + 1, box.w - 2, box.h - 2, PAL16_YELLOW + 8);
-	FillRect(out, box.x + 2, box.y + 2, box.w - 4, whole, ui_black);
-	for (int x = 0; x < box.w - 4; x++)
-		FillRect(out, box.x + 2 + x, box.y + 2 + whole - rows, 1, rows, colour + Shades[x]);
+/* Orb 0 is the life's and 1 the mana's. `full` is NULL without the file. */
+OrbArt OrbFind(int orb, bool small)
+{
+	constexpr int Large = UI_ORB_WIDTH * (UI_ORB_HEIGHT + UI_ORB_ROWS), Small = UI_ORB_SMALL_WIDTH * (UI_ORB_SMALL_HEIGHT + UI_ORB_SMALL_ROWS);
+	const uint8_t *const art = Find("orbs", nullptr);
+	if (art == nullptr)
+		return {};
+	const uint8_t *const edge = art + 2 * (Large + Small);
+	if (small) {
+		const uint8_t *const full = art + 2 * Large + orb * Small;
+		return { full, full + UI_ORB_SMALL_WIDTH * UI_ORB_SMALL_HEIGHT, edge, UI_ORB_SMALL_WIDTH, UI_ORB_SMALL_HEIGHT, UI_ORB_SMALL_ROWS };
+	}
+	const uint8_t *const full = art + orb * Large;
+	return { full, full + UI_ORB_WIDTH * UI_ORB_HEIGHT, edge, UI_ORB_WIDTH, UI_ORB_HEIGHT, UI_ORB_ROWS };
+}
+
+/* How many rows have something: a little for as long as there is anything, or the statue's head would hide it. */
+int OrbLevel(const OrbArt &art, uint32_t value)
+{
+	return value == 0 ? 0 : std::clamp(static_cast<int>(value) * art.rows / LifeWhole, (art.rows + 11) / 12, art.rows);
+}
+
+/* The picture's rows from `first` to `last`, with its first `level` rows from below full. */
+void OrbRowsDraw(uint8_t *dots, int pitch, const OrbArt &art, int level, int first, int last)
+{
+	const int top = art.rows - level;
+	for (int y = first; y <= last; y++) {
+		uint8_t *const to = dots + y * pitch;
+		const uint8_t *const with = art.full + y * art.width, *const without = art.empty + y * art.width;
+		std::memcpy(to, y < top ? without : with, art.width);
+		if (y != top || top == 0 || y >= art.rows)
+			continue;
+		for (int x = 0; x < art.width; x++) {
+			if (with[x] != without[x])
+				to[x] = art.edge[with[x]];
+		}
+	}
+}
+
+/* The small one, in the HUD. */
+void OrbDraw(uint8_t *dots, const ui_box &box, int orb, uint32_t value)
+{
+	static_assert(LifeArea.w == UI_ORB_SMALL_WIDTH && LifeArea.h == UI_ORB_SMALL_HEIGHT && ManaArea.w == LifeArea.w && ManaArea.h == LifeArea.h);
+	const OrbArt art = OrbFind(orb, true);
+	if (art.full != nullptr)
+		OrbRowsDraw(dots + box.y * UI_WIDTH + box.x, UI_WIDTH, art, OrbLevel(art, value), 0, art.height - 1);
 }
 
 uint32_t LifeNow()
@@ -1032,11 +1079,11 @@ uint32_t HudDraw(uint8_t *dots, const CursorWanted &cursor, bool cursorMoved)
 		touched.add(InfoArea);
 	}
 	if (all || life != Hud.life) {
-		Bar(out, LifeArea, life, PAL16_RED);
+		OrbDraw(dots, LifeArea, 0, life);
 		touched.add(LifeArea);
 	}
 	if (all || mana != Hud.mana) {
-		Bar(out, ManaArea, mana, PAL16_BLUE);
+		OrbDraw(dots, ManaArea, 1, mana);
 		touched.add(ManaArea);
 	}
 	/* The original's code draws the belt and the spell at its panel's places. */
@@ -1283,6 +1330,40 @@ extern "C" void ui_start(const uint8_t *assets)
 	(void)InitSpellBook();
 	if (const uint8_t *infra = Find("plrgfx/infra.trn", nullptr))
 		std::memcpy(InfravisionTable.data(), infra, InfravisionTable.size());
+}
+
+/* The large orbs' levels as they were drawn, and -1 when nothing of the picture is there. */
+static int OrbLevels[2] = { -1, -1 };
+
+extern "C" bool ui_orbs_shown(void)
+{
+	return OrbsShown();
+}
+
+extern "C" bool ui_orbs_alone(void)
+{
+	return PauseListed();
+}
+
+extern "C" void ui_orbs_lost(void)
+{
+	OrbLevels[0] = OrbLevels[1] = -1;
+}
+
+extern "C" void ui_orbs_draw(uint8_t *life, uint8_t *mana)
+{
+	for (int orb = 0; orb < 2; orb++) {
+		const OrbArt art = OrbFind(orb, false);
+		if (art.full == nullptr)
+			return;
+		const int level = OrbLevel(art, orb == 0 ? LifeNow() : ManaNow()), before = OrbLevels[orb];
+		if (level == before)
+			continue;
+		OrbLevels[orb] = level;
+		/* From the higher of the two edges to the lower one, itself with it. */
+		const int first = before < 0 ? 0 : art.rows - std::max(level, before), last = before < 0 ? art.height - 1 : art.rows - std::min(level, before);
+		OrbRowsDraw(orb == 0 ? life : mana, art.width, art, level, first, last);
+	}
 }
 
 /* The window's dots are all 0 again, whatever was open: it is drawn anew. */

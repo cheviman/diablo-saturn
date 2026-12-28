@@ -18,6 +18,10 @@ terms go with every copy; `patches/` is what is changed of its files.
 - **Characters:** VDP1 sprites. The CPU takes each frame out of its CL2 through the light's table and cuts it by the walls in
   front. Both SH-2 share them. A picture changes 20 times a second, the game's rate; the scroll goes at 60.
 - **Windows and HUD:** VDP1 sprites over the rest. There is no panel under the game: it is made for a mouse.
+- **The life and the mana** are the original's orbs, the demon's and the angel's, cut out of its panel (`tools/orbs.py`). They stand at the
+  sides with the spell and the belt between them. With a window open there are small ones, for the large ones would cover it: the HUD's
+  plane is kept in parts, a sprite each, and only their places change. The large ones took 26 KB from the
+  characters' memory (`game/view.c`, `UNITS`: 186 of 1 KB, and 137 the most that a fight has used).
 
 ## Measured
 
@@ -206,7 +210,8 @@ Before all: `upstream/`, `data/`, `out/` and the discs aren't in the repository.
 other projects beside this folder (`D:/vs-cheviman`), whose paths are written in them. Janus goes in `janus/`, which isn't in the
 repository either: saturn-fullset's 9651dfd1c with the wait of https://github.com/cheviman/saturn-fullset/issues/1113 over it (without it the slave
 SH-2 runs some 300,000 instructions a frame for nothing, which a PC's emulator pays), installed there with a copy of its toolchain (`cmake --install <build> --prefix janus`);
-`JANUS=<folder>` takes another one. An earlier one makes a disc that doesn't start in a chevoz from f594fbda on, whose CD block answers a
+`JANUS=<folder>` takes another one, and the discs of 28-12-2026 are made with a later one so, in `janus-n32/` (saturn-fullset's 662ae7465,
+not pushed yet: #1113's wait is in it, and the zeros of the program's variables no longer come from the disc). An earlier one makes a disc that doesn't start in a chevoz from f594fbda on, whose CD block answers a
 setting sent too soon with WAIT (https://github.com/cheviman/saturn-fullset/issues/1107). After changing Janus the build's folder is
 cleaned first: ninja doesn't see that its libraries are others.
 

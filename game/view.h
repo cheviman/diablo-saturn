@@ -28,6 +28,9 @@ extern "C" {
 #define VIEW_WINDOW_HEIGHT	352
 #define VIEW_TABS_HEIGHT	24
 #define VIEW_HUD_HEIGHT		56
+/* The orbs' pictures, over the HUD's sides: the last of their rows is the screen's. */
+#define VIEW_ORB_WIDTH		112
+#define VIEW_ORB_HEIGHT		136
 
 /* What stands on a tile. The number tells a frame's from the last one's: two things at once can't have the same. */
 typedef struct view_thing {
@@ -107,8 +110,12 @@ extern void view_text(uint32_t column, uint32_t row, const char *text);
  * of row y. And the sections' line, one of 640 x VIEW_TABS_HEIGHT over the window. */
 extern void view_hud_put(const uint8_t *dots, const uint32_t cells[VIEW_HUD_HEIGHT / 8][3]);
 extern void view_tabs_put(const uint8_t *dots, const uint32_t cells[VIEW_TABS_HEIGHT / 8][3]);
-/* Which of the two are shown. */
-extern void view_over_set(bool tabs, bool hud);
+/* How the HUD is shown: its plane as it is, which is for under a window, or the two orbs with the plane's spell and belt between them and
+ * its words over the belt, or those without the words. */
+typedef enum { VIEW_HUD_NONE, VIEW_HUD_PLANE, VIEW_HUD_ORBS, VIEW_HUD_ORBS_ALONE } view_hud_t;
+extern void view_over_set(bool tabs, view_hud_t hud);
+/* The orb 0's or 1's dots, VIEW_ORB_WIDTH x VIEW_ORB_HEIGHT, in the VDP1's memory. */
+extern uint8_t *view_orb_dots(uint32_t orb);
 /* The picture of a level's loading, a CUTn.BIN (tools/packcut.py), over the whole screen, after view_stop: `file` is only copied from.
  * It stays there, view_start included, until view_cut_end. Whatever was in the window is lost. */
 extern void view_cut(const uint8_t *file);

@@ -23,6 +23,7 @@
 #include <mm/lwram.h>
 #include <plane_banks.h>
 
+#include "ui.h"
 #include "view.h"
 
 #define UNCACHED		0x20000000UL
@@ -64,7 +65,7 @@
 
 /* The VDP1's memory, in units of 1 KB: a picture takes the ones it needs. */
 #define UNIT_SIZE		1024
-#define UNITS			212	/* 103 at the most in the scene of 100 monsters, with a view of 320 rows */
+#define UNITS			186	/* 137 at the most in a fight of level 2; the orbs took what there was from here to 212 */
 #define UNIT_NONE		0xFFFF
 #define PICTURE_ROOM		7424	/* every character's; a few objects are larger */
 #define PICTURE_LARGE		12288	/* 104 x 111, the largest object's */
@@ -81,8 +82,12 @@
  * two sprites, its halves, one after the other in the memory. */
 #define TABS_TOP		16
 #define HUD_TOP			380
-#define HUD_COMMANDS		6
+#define HUD_COMMANDS		9	/* the line's two halves, the plane's six parts and the end; with the orbs they are fewer */
 #define OVER_ROWS		(VIEW_WINDOW_HEIGHT + VIEW_TABS_HEIGHT + VIEW_HUD_HEIGHT)
+#define ORB_SIZE		(VIEW_ORB_WIDTH * VIEW_ORB_HEIGHT)
+#define ORB_LEFT		15	/* and the other one's right is as far from its side */
+#define ORB_TOP			(SCREEN_HEIGHT - VIEW_ORB_HEIGHT)
+#define ORB_GAP			8	/* between the spell and the belt */
 #define HALF_WIDTH		320
 
 /* CMDCTRL and CMDPMOD (ST-013-R3, chapters 5 and 6): 256 colours from a bank, and 255 a colour and not an end code. */
@@ -185,11 +190,12 @@ static draw_t _draws[VIEW_THINGS];
 static uint32_t _draw_count;
 static volatile int32_t _ends[2] __aligned(16);	/* the draw each CPU is at, the slave from the first and the master from the last */
 static uint32_t _characters;
-static uint32_t _window_dots, _window_list, _tabs_dots, _hud_dots, _hud_list;
+static uint32_t _window_dots, _window_list, _tabs_dots, _hud_dots, _orb_dots, _hud_list;
 static bool _cut_on, _map_hidden;
 static uint32_t _cut_dots, _cut_bar, _cut_line;
 static uint8_t _cut_colour;
-static bool _window_on, _window_new, _tabs_on, _hud_on;
+static bool _window_on, _window_new, _tabs_on;
+static view_hud_t _hud_on;
 static int32_t _window_x, _window_y, _window_w, _window_h;
 
 static vdp1_cmdt_t _list[COMMANDS] __aligned(32);
@@ -947,7 +953,73 @@ _window_command(volatile uint16_t *to, uint16_t ctrl, uint32_t source, int32_t w
 	return to + 16;
 }
 
-/* What is over the view and the window, two halves each. */
+/* The HUD's plane is kept in the parts that it has, each a sprite with its own dots, in cells of 8 x 8: so the VDP1 draws none of what is
+ * empty between them, and any of them goes anywhere. They cover what game/ui.cpp draws; a cell in none of them isn't shown. */
+typedef struct {
+	uint8_t x, y, w, h;
+} hud_part_t;
+
+enum { PART_SPELL, PART_BELT, PART_INFO, PART_LIFE, PART_MANA, PART_HINT, PARTS };
+
+static const hud_part_t _hud_parts[PARTS] = {
+	[PART_SPELL] = { 7, 0, 7, 7 },
+	[PART_BELT] = { 14, 3, 30, 4 },
+	[PART_INFO] = { 44, 0, 29, 7 },
+	[PART_LIFE] = { 2, 0, 5, 7 },
+	[PART_MANA] = { 73, 0, 5, 7 },
+	[PART_HINT] = { 14, 0, 30, 3 }
+};
+
+/* Where the part's dots begin: one after another in the plane's memory, which they never fill. */
+static uint32_t
+_part_dots(uint32_t part)
+{
+	uint32_t at = _hud_dots;
+
+	for (uint32_t i = 0; i < part; i++) {
+		at += (uint32_t)_hud_parts[i].w * _hud_parts[i].h * 64;
+	}
+	return at;
+}
+
+/* The place of a cell of the plane and its line's length in `pitch`; 0, it has none. */
+static uint32_t
+_part_cell(uint32_t column, uint32_t row, uint32_t *pitch)
+{
+	for (uint32_t i = 0; i < PARTS; i++) {
+		const uint32_t x = column - _hud_parts[i].x, y = row - _hud_parts[i].y;
+
+		if ((x < _hud_parts[i].w) && (y < _hud_parts[i].h)) {
+			*pitch = (uint32_t)_hud_parts[i].w * 8;
+			return _part_dots(i) + (y * 8 * *pitch) + (x * 8);
+		}
+	}
+	return 0;
+}
+
+static volatile uint16_t *
+_part_put(volatile uint16_t *to, uint32_t part, int32_t x, int32_t y)
+{
+	return _window_command(to, 0, _part_dots(part), _hud_parts[part].w * 8, _hud_parts[part].h * 8, x, y);
+}
+
+/* The orbs at the sides, the spell and the belt in the middle between them, and the words over the belt. */
+static volatile uint16_t *
+_orbs_make(volatile uint16_t *to)
+{
+	static const ui_box spell = UI_SPELL_BOX, belt = UI_BELT_BOX, info = UI_INFO_BOX;
+	const int32_t left = (VIEW_WIDTH - (spell.w + ORB_GAP + belt.w)) / 2, belt_left = left + spell.w + ORB_GAP;
+
+	to = _part_put(to, PART_SPELL, left, HUD_TOP);
+	to = _part_put(to, PART_BELT, belt_left - (belt.x - (_hud_parts[PART_BELT].x * 8)), HUD_TOP + (_hud_parts[PART_BELT].y * 8));
+	if (_hud_on == VIEW_HUD_ORBS) {
+		to = _part_put(to, PART_INFO, belt_left + ((belt.w - info.w) / 2), HUD_TOP + belt.y - info.h - 2);
+	}
+	to = _window_command(to, 0, _orb_dots, VIEW_ORB_WIDTH, VIEW_ORB_HEIGHT, ORB_LEFT, ORB_TOP);
+	return _window_command(to, 0, _orb_dots + ORB_SIZE, VIEW_ORB_WIDTH, VIEW_ORB_HEIGHT, VIEW_WIDTH - ORB_LEFT - VIEW_ORB_WIDTH, ORB_TOP);
+}
+
+/* What is over the view and the window. */
 static void
 _over_make(void)
 {
@@ -958,10 +1030,13 @@ _over_make(void)
 			to = _window_command(to, 0, _tabs_dots + (uint32_t)(half * HALF_WIDTH * VIEW_TABS_HEIGHT), HALF_WIDTH, VIEW_TABS_HEIGHT,
 			    half * HALF_WIDTH, TABS_TOP);
 		}
-		if (_hud_on) {
-			to = _window_command(to, 0, _hud_dots + (uint32_t)(half * HALF_WIDTH * VIEW_HUD_HEIGHT), HALF_WIDTH, VIEW_HUD_HEIGHT,
-			    half * HALF_WIDTH, HUD_TOP);
+	}
+	if (_hud_on == VIEW_HUD_PLANE) {
+		for (uint32_t i = 0; i < PARTS; i++) {
+			to = _part_put(to, i, _hud_parts[i].x * 8, HUD_TOP + (_hud_parts[i].y * 8));
 		}
+	} else if (_hud_on >= VIEW_HUD_ORBS) {
+		to = _orbs_make(to);
 	}
 	(void)_window_command(to, CTRL_END, 0, 0, 0, 0, 0);
 }
@@ -1015,6 +1090,12 @@ view_window_set(int32_t x, int32_t y, int32_t w, int32_t h)
 	_window_new = true;
 }
 
+uint8_t *
+view_orb_dots(uint32_t orb)
+{
+	return (uint8_t *)(_orb_dots + (orb * ORB_SIZE));
+}
+
 /* The 8 x 8 parts that are another, from a plane of 640 dots a line to its two halves. */
 static void
 _halves_put(uint32_t place, const uint8_t *dots, uint32_t rows, const uint32_t (*cells)[3])
@@ -1040,7 +1121,23 @@ _halves_put(uint32_t place, const uint8_t *dots, uint32_t rows, const uint32_t (
 void
 view_hud_put(const uint8_t *dots, const uint32_t cells[VIEW_HUD_HEIGHT / 8][3])
 {
-	_halves_put(_hud_dots, dots, VIEW_HUD_HEIGHT / 8, cells);
+	for (uint32_t row = 0; row < (VIEW_HUD_HEIGHT / 8); row++) {
+		for (uint32_t column = 0; column < (VIEW_WIDTH / 8); column++) {
+			uint32_t pitch, place;
+
+			if ((((cells[row][column >> 5] >> (column & 31)) & 1) == 0) || ((place = _part_cell(column, row, &pitch)) == 0)) {
+				continue;
+			}
+
+			const uint32_t *from = (const uint32_t *)(dots + (row * 8 * VIEW_WIDTH) + (column * 8));
+			volatile uint32_t *to = (volatile uint32_t *)place;
+
+			for (uint32_t y = 0; y < 8; y++, from += VIEW_WIDTH / 4, to += pitch / 4) {
+				to[0] = from[0];
+				to[1] = from[1];
+			}
+		}
+	}
 }
 
 void
@@ -1050,7 +1147,7 @@ view_tabs_put(const uint8_t *dots, const uint32_t cells[VIEW_TABS_HEIGHT / 8][3]
 }
 
 void
-view_over_set(bool tabs, bool hud)
+view_over_set(bool tabs, view_hud_t hud)
 {
 	_window_new = _window_new || (tabs != _tabs_on) || (hud != _hud_on);
 	_tabs_on = tabs;
@@ -1194,16 +1291,19 @@ view_text(uint32_t column, uint32_t row, const char *text)
 	const uint8_t * const font = dbgio_font_default_get()->cg;
 
 	for (; *text != 0; text++, column++) {
-		const uint32_t half = (column >= (HALF_WIDTH / 8)) ? 1 : 0;
-		volatile uint8_t *to = (volatile uint8_t *)(_hud_dots + (((half * (VIEW_HUD_HEIGHT / 8)) + row) * 8 * HALF_WIDTH) + ((column * 8) - (half * HALF_WIDTH)));
+		uint32_t pitch;
+		volatile uint8_t *to = (volatile uint8_t *)_part_cell(column, row, &pitch);
 
-		for (uint32_t y = 0; y < 8; y++, to += HALF_WIDTH) {
+		if (to == NULL) {
+			continue;
+		}
+		for (uint32_t y = 0; y < 8; y++, to += pitch) {
 			for (uint32_t x = 0; x < 8; x++) {
 				to[x] = (((font[((uint32_t)*text * 8) + y] >> x) & 1) != 0) ? 0xFF : 0x3F;
 			}
 		}
 	}
-	view_over_set(_tabs_on, true);
+	view_over_set(_tabs_on, VIEW_HUD_PLANE);
 }
 
 static void
@@ -1278,15 +1378,16 @@ _screens_init(void)
 	env.erase_points[0] = (int16_vec2_t){ .x = 0, .y = 0 };
 	env.erase_points[1] = (int16_vec2_t){ .x = VIEW_WIDTH - 1, .y = SCREEN_HEIGHT - 1 };
 	vdp1_env_set(&env);
-	vdp1_vram_partitions_set(COMMANDS + WINDOW_COMMANDS + HUD_COMMANDS, (UNITS * UNIT_SIZE) + (VIEW_WIDTH * OVER_ROWS), 0, 0);
+	vdp1_vram_partitions_set(COMMANDS + WINDOW_COMMANDS + HUD_COMMANDS, (UNITS * UNIT_SIZE) + (VIEW_WIDTH * OVER_ROWS) + (2 * ORB_SIZE), 0, 0);
 	vdp1_vram_partitions_get(&vram);
 	_characters = (uint32_t)vram.texture_base;
 	_window_dots = _characters + (UNITS * UNIT_SIZE);
 	_tabs_dots = _window_dots + (VIEW_WIDTH * VIEW_WINDOW_HEIGHT);
 	_hud_dots = _tabs_dots + (VIEW_WIDTH * VIEW_TABS_HEIGHT);
+	_orb_dots = _hud_dots + (VIEW_WIDTH * VIEW_HUD_HEIGHT);
 	_window_list = (uint32_t)vram.cmdt_base + (COMMANDS * sizeof(vdp1_cmdt_t));
 	_hud_list = _window_list + (WINDOW_COMMANDS * sizeof(vdp1_cmdt_t));
-	memset((void *)_window_dots, 0, VIEW_WIDTH * OVER_ROWS);
+	memset((void *)_window_dots, 0, (VIEW_WIDTH * OVER_ROWS) + (2 * ORB_SIZE));
 	_over_make();
 	memset(_list, 0, sizeof(_list));
 	_list[0].cmd_ctrl = CTRL_SYSTEM_CLIP;
@@ -1523,7 +1624,7 @@ view_stop(void)
 		return;
 	}
 	view_window_set(0, 0, 0, 0);
-	view_over_set(false, false);
+	view_over_set(false, VIEW_HUD_NONE);
 	/* An empty list, and the ones before it are done with: the pictures' memory is free. */
 	vdp2_scrn_display_set(VDP2_SCRN_DISP_NONE);
 	_thing_count = 0;

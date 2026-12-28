@@ -24,5 +24,5 @@ nice "$C" --build ${B:-build} --target $T -j 14 > ${B:-build}/build.txt 2>&1 || 
 tail -2 ${B:-build}/build.txt
 # The program may not go into the master's stack, which is 40 KB under high work RAM's end. //? Janus's own link says nothing of it:
 # https://github.com/cheviman/saturn-fullset/issues/1123
-END=$(janus/bin/sh2eb-elf-nm ${B:-build}/${T%_disc}.elf | sed -n 's/^\([0-9a-f]*\) A ___end$/\1/p')
+END=$(janus/bin/sh2eb-elf-nm ${B:-build}/${T%_disc}.elf | sed -n 's/^\([0-9a-f]*\) [AB] ___end$/\1/p')
 [ -n "$END" ] && [ $((0x$END)) -le $((0x060F6000)) ] || { echo "the program ends at $END, over the stack's end at 060f6000"; exit 1; }

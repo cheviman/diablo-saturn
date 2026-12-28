@@ -16,6 +16,7 @@ import zlib
 
 sys.path.insert(0, "tools")
 from mpq import Archive
+import orbs
 import padart
 
 SOURCE = "upstream/devilutionx/Source/"
@@ -361,6 +362,7 @@ def main():
 		"black": bytes([BLACK, DARK]),
 		# DrawInvBelt's strip: all that the HUD has of the panel.
 		"belt": bytes(dot for row in panel[1][21:21 + 28] for dot in row[205:205 + 232]),
+		"orbs": orbs.packed(panel[1], PALETTES[1], solid),
 		"bg/inv": lz4(panel_dots("data/inv/inv"), REACH),
 		"bg/quest": lz4(panel_dots("data/quest"), REACH),
 		"bg/spellbk": lz4(panel_dots("data/spellbk"), REACH),
@@ -388,6 +390,7 @@ def main():
 	}
 	files.update(trns())
 	os.makedirs("data/disc", exist_ok=True)
+	orbs.show(files["orbs"], PALETTES[2], (orbs.ROWS, 50, 1, 0), "out/orbs/orbs.png")
 	block_write(OUT, files)
 	groups = {}
 	for name, data in files.items():
@@ -397,4 +400,5 @@ def main():
 		print("%8d %s" % (size, name))
 	print("%s: %d entries, %d bytes, read back; black is %d, 254 is %d" % (OUT, len(files), os.path.getsize(OUT), BLACK, DARK))
 
-main()
+if __name__ == "__main__":
+	main()
