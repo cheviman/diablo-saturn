@@ -385,6 +385,13 @@ platform_pad_plain(bool plain)
 	_quiet = true;
 }
 
+uint8_t
+platform_helps_off(uint8_t off)
+{
+	printf("helps off %x\n", off);
+	return off;
+}
+
 /* The pad's own buttons, as platform.h's. */
 static uint32_t
 _buttons(uint32_t raw)

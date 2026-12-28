@@ -358,7 +358,15 @@
  	}
  #ifndef USE_SDL1
  	if (ControlMode == ControlTypes::VirtualGamepad) {
-@@ -1832,16 +1840,7 @@
+@@ -1712,6 +1720,7 @@
+ 		if ((gbIsHellfire && SpellbookTab < 4) || (!gbIsHellfire && SpellbookTab < 3))
+ 			SpellbookTab++;
+ 	}
++	SpellBookLineMove(dir.y == AxisDirectionY_UP ? -1 : dir.y == AxisDirectionY_DOWN ? 1 : 0);
+ }
+ 
+ /**
+@@ -1832,16 +1841,7 @@
  	if (!AutomapActive)
  		return;
  
@@ -376,3 +384,184 @@
  }
  
  void Movement(Player &player)
+@@ -2235,6 +2235,8 @@
+ 	return PointAndClickState;
+ }
+ 
++bool TelekinesisTarget();
++
+ bool IsMovementHandlerActive()
+ {
+ 	return GetLeftStickOrDPadGameUIHandler() != nullptr;
+@@ -2245,6 +2247,14 @@
+ 	// check for monsters first, then items, then towners.
+ 	if (ControlMode == ControlTypes::KeyboardAndMouse || IsPointAndClick()) {
+ 		return;
++	}
++
++	/* The spell has been cast: it takes what there is now. */
++	if (pcurs == CURSOR_TELEKINESIS) {
++		if (TelekinesisTarget())
++			DoTelekinesis();
++		else
++			NewCursor(CURSOR_HAND);
+ 	}
+ 
+ 	// While holding the button down we should retain target (but potentially lose it if it dies, goes out of view, etc)
+@@ -2348,6 +2358,10 @@
+ 			ReleaseChrBtns(false);
+ 		return;
+ 	}
++	if (SpellbookFlag) {
++		SpellBookTake();
++		return;
++	}
+ 
+ 	Interact();
+ }
+@@ -2358,6 +2372,46 @@
+ 	if (IsVisualStoreOpen && GetLeftPanel().contains(MousePosition)) {
+ 		CheckVisualStoreButtonRelease(MousePosition);
+ 	}
++}
++
++/* What telekinesis would be for, as if the mouse were on it; false, there is nothing. */
++bool TelekinesisTarget()
++{
++	constexpr int Reach = 8;	/* what is on the screen */
++	const Point from = MyPlayer->position.future;
++	int best = Reach + 1;
++
++	PlayerUnderCursor = nullptr;
++	pcursmonst = -1;
++	pcursitem = -1;
++	ObjectUnderCursor = nullptr;
++	if (leveltype == DTYPE_TOWN)
++		return false;
++	for (int y = from.y - Reach; y <= from.y + Reach; y++) {
++		for (int x = from.x - Reach; x <= from.x + Reach; x++) {
++			const Point tile { x, y };
++			const int distance = from.WalkingDistance(tile);
++			if (distance == 0 || distance >= best || !InDungeonBounds(tile) || (dFlags[x][y] & DungeonFlag::Lit) == DungeonFlag::None)
++				continue;
++			const int item = std::abs(dItem[x][y]) - 1;
++			const bool isItem = item >= 0 && !Items[item].isEmpty() && Items[item].selectionRegion != SelectionRegion::None;
++			Object *const object = isItem ? nullptr : FindObjectAtPosition(tile);
++			/* A barrel is only broken by hand, and a door opens by itself to who walks to it. */
++			if (!isItem && (object == nullptr || !object->canInteractWith() || object->IsDisabled() || object->_oBreak == 1 || object->_oDoorFlag))
++				continue;
++			/* What stands on the tile itself isn't in the way. */
++			if (!LineClearMissile(from, tile + GetDirection(tile, from)))
++				continue;
++			best = distance;
++			pcursitem = isItem ? item : -1;
++			ObjectUnderCursor = object;
++			cursPosition = tile;
++		}
++	}
++	if (best <= Reach)
++		return true;
++	FindActor();
++	return pcursmonst != -1;
+ }
+ 
+ bool SpellHasActorTarget()
+@@ -2464,6 +2518,11 @@
+ 		return;
+ 	}
+ 
++	if (spl == SpellID::Telekinesis && !TelekinesisTarget()) {
++		myPlayer.Say(HeroSpeech::ICantCastThatHere);
++		return;
++	}
++
+ 	UpdateSpellTarget(myPlayer._pRSpell);
+ 	CheckPlrSpell(false);
+ 	if (PlayerUnderCursor != nullptr)
+@@ -2482,8 +2541,12 @@
+ 
+ 	Player &myPlayer = *MyPlayer;
+ 	const Item &item = GetInventoryItem(myPlayer, pcursinvitem);
++	if (item._itype == ItemType::Gold)
++		return;
+ 	if (item.isScroll()) {
+-		if (TargetsMonster(item._iSpell)) {
++		if (TargetsMonster(item._iSpell) || item._iSpell == SpellID::Telekinesis) {
++			myPlayer._pRSpell = item._iSpell;
++			myPlayer._pRSplType = SpellType::Scroll;
+ 			return;
+ 		}
+ 		if (GetSpellData(item._iSpell).isTargeted()) {
+--- a/Source/panels/spell_book.cpp
++++ b/Source/panels/spell_book.cpp
+@@ -22,6 +22,10 @@
+ #include "utils/format.hpp"
+ #include "utils/language.h"
+ #include "utils/status_macros.hpp"
++
++#include "engine/palette.h"
++#include "engine/render/primitive_render.hpp"
++#include "pad.h"
+ 
+ namespace devilution {
+ 
+@@ -187,6 +191,59 @@
+ 		}
+ 		yp += SpellBookDescription.height;
+ 	}
++#ifdef DIABLO_UI
++	if (SpellBookLine >= 0)
++		UnsafeDrawBorder2px(out, Rectangle { GetPanelPosition(UiPanels::Spell, { 7, 14 + SpellBookLine * SpellBookDescription.height }), Size { 306, 44 } }, PAL16_YELLOW + 2);
++#endif
++}
++
++namespace {
++
++uint64_t SpellsKnown() { return InspectPlayer->_pMemSpells | InspectPlayer->_pISpells | InspectPlayer->_pAblSpells; }
++
++bool LineHasSpell(int line)
++{
++	const SpellID spell = GetSpellFromSpellPage(SpellbookTab, line);
++	return IsValidSpell(spell) && (SpellsKnown() & GetSpellBitmask(spell)) != 0;
++}
++
++} // namespace
++
++int SpellBookLine;
++
++void SpellBookLineMove(int step)
++{
++	constexpr int Lines = SpellBookPageEntries;
++	int line = SpellBookLine < 0 ? 0 : SpellBookLine;
++
++	/* No step: the page may be another one, or the hero may know another spell. */
++	if (step == 0 && LineHasSpell(line)) {
++		SpellBookLine = line;
++		return;
++	}
++	for (int i = 0; i < Lines; i++) {
++		line = (line + (step < 0 ? Lines - 1 : 1)) % Lines;
++		if (LineHasSpell(line)) {
++			SpellBookLine = line;
++			return;
++		}
++	}
++	SpellBookLine = -1;
++}
++
++bool SpellBookTake()
++{
++	SpellBookLineMove(0);
++	if (SpellBookLine < 0 || IsInspectingPlayer())
++		return false;
++
++	Player &player = *InspectPlayer;
++	const SpellID spell = GetSpellFromSpellPage(SpellbookTab, SpellBookLine);
++	player._pRSpell = spell;
++	player._pRSplType = (player._pAblSpells & GetSpellBitmask(spell)) != 0 ? SpellType::Skill
++	    : (player._pISpells & GetSpellBitmask(spell)) != 0 ? SpellType::Charges : SpellType::Spell;
++	RedrawEverything();
++	return true;
+ }
+ 
+ void CheckSBook()

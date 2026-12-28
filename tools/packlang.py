@@ -45,6 +45,7 @@ OWN = {
 	"Button L": "Botón L", "Button R": "Botón R",
 	"Attack, talk": "Atacar, hablar", "Use, pick up": "Usar, recoger", "Cast spell": "Lanzar hechizo", "Healing potion": "Poción de vida",
 	"Mana potion": "Poción de maná", "Stand ground": "Atacar sin moverse",
+	"Pick up gold by itself": "Recoger el oro solo", "Refill the belt": "Rellenar el cinturón", "Yes": "Sí", "No": "No",
 	"Game saved": "Partida guardada", "Not saved: the memory is full": "Sin guardar: la memoria está llena",
 	"Not saved: the memory is not formatted": "Sin guardar: la memoria no tiene formato",
 	"Not saved: the memory gave an error": "Sin guardar: la memoria dio un error",

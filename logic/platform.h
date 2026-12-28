@@ -37,6 +37,8 @@ extern uint32_t platform_pad(uint32_t tick);
 #define PLATFORM_PAD_BUTTONS	8	/* A, B, C, X, Y, Z, L, R */
 extern void platform_pad_map(const uint8_t map[PLATFORM_PAD_BUTTONS]);
 extern void platform_pad_plain(bool plain);
+/* The game's own helps that the player has turned off, choices.h's bits: a game that is recorded says them and gets them back. */
+extern uint8_t platform_helps_off(uint8_t off);
 /* A number that is another one each time the game is started. */
 extern uint32_t platform_seed(void);
 /* Memory between two levels, PLATFORM_SCRATCH bytes at the most: the last of the place where a level's pictures are. */

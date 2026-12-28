@@ -17,6 +17,10 @@ extern "C" {
 
 #define OPTIONS_ROWS	10	/* a page's most */
 
+/* What the game does by itself, unless the player doesn't want it. */
+#define HELP_GOLD	1	/* the gold beside the hero is picked up */
+#define HELP_BELT	2	/* what is drunk from the belt comes from the pack while there is the same there */
+
 typedef struct options_row {
 	const char *label;
 	const char *value;	/* NULL: it is not one that is changed */

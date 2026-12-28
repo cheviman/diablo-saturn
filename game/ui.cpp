@@ -356,6 +356,7 @@ uint32_t RightSignature()
 	} else if (SpellbookFlag) {
 		hash.add(2u);
 		hash.add(static_cast<uint32_t>(SpellbookTab));
+		hash.add(static_cast<uint32_t>(SpellBookLine));
 		for (const uint64_t spells : { player._pMemSpells, player._pISpells, player._pAblSpells }) {
 			hash.add(static_cast<uint32_t>(spells));
 			hash.add(static_cast<uint32_t>(spells >> 32));

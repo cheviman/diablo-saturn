@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "language.h"
+#include "options.h"
 #include "platform.h"
 #include "sounds.h"
 
@@ -38,7 +39,8 @@ struct Choices {
 	uint32_t magic, sum;
 	uint8_t music, effects;
 	uint8_t language;	/* Language, or 0: the console's own */
-	uint8_t reserved[5];
+	uint8_t helps_off;	/* choices.h's bits; the files of before have 0 here, and get them */
+	uint8_t reserved[4];
 	uint8_t actions[Buttons];	/* by button */
 
 	bool operator==(const Choices &) const = default;
@@ -47,11 +49,11 @@ static_assert(sizeof(Choices) == 24);
 
 enum Language : uint8_t { LanguageConsole, LanguageEnglish, LanguageSpanish };
 
-constexpr Choices First = { Magic, 0, SoundsMusicFirst, SoundsEffectsFirst, LanguageConsole, {}, { 0, 1, 2, 3, 4, 5, 6, 7 } };
+constexpr Choices First = { Magic, 0, SoundsMusicFirst, SoundsEffectsFirst, LanguageConsole, 0, {}, { 0, 1, 2, 3, 4, 5, 6, 7 } };
 
-enum Main : uint8_t { MainLanguage, MainMusic, MainEffects, MainControls, MainBack, MainRows };
+enum Main : uint8_t { MainLanguage, MainMusic, MainEffects, MainGold, MainBelt, MainControls, MainBack, MainRows };
 enum : uint8_t { ControlsFirst = Buttons, ControlsBack, ControlsRows };
-static_assert(ControlsRows <= OPTIONS_ROWS);
+static_assert(ControlsRows <= OPTIONS_ROWS && MainRows <= OPTIONS_ROWS);
 
 Choices Now = First, Kept = First;
 bool Read, Opened, Controls, Lost;
@@ -84,6 +86,8 @@ void Apply()
 {
 	SoundsVolumes(Now.music, Now.effects);
 	platform_pad_map(Now.actions);
+	GetOptions().Gameplay.autoGoldPickup.SetValue((Now.helps_off & HELP_GOLD) == 0);
+	GetOptions().Gameplay.autoRefillBelt.SetValue((Now.helps_off & HELP_BELT) == 0);
 }
 
 void Keep()
@@ -115,6 +119,8 @@ void Change(int step)
 		Now.language = language_spanish() ? LanguageEnglish : LanguageSpanish;
 		language_spanish_set(SpanishWanted());
 		return;
+	} else if (Chosen == MainGold || Chosen == MainBelt) {
+		Now.helps_off ^= Chosen == MainGold ? HELP_GOLD : HELP_BELT;
 	} else if (Chosen == MainMusic || Chosen == MainEffects) {
 		uint8_t &volume = Chosen == MainMusic ? Now.music : Now.effects;
 		const int next = volume + step;
@@ -147,7 +153,7 @@ void Choose()
 			Chosen = 0;
 		} else if (Chosen == MainBack) {
 			Back();
-		} else if (Chosen == MainLanguage) {
+		} else if (Chosen == MainLanguage || Chosen == MainGold || Chosen == MainBelt) {
 			Change(1);
 		}
 	} else if (Chosen == ControlsFirst) {
@@ -175,6 +181,8 @@ void PageMake()
 		Page.rows[MainLanguage] = { text("Language"), LanguageNames[language_spanish() ? 1 : 0] };
 		Page.rows[MainMusic] = { text("Music volume"), Numbers[Now.music] };
 		Page.rows[MainEffects] = { text("Effects volume"), Numbers[Now.effects] };
+		Page.rows[MainGold] = { text("Pick up gold by itself"), text((Now.helps_off & HELP_GOLD) == 0 ? "Yes" : "No") };
+		Page.rows[MainBelt] = { text("Refill the belt"), text((Now.helps_off & HELP_BELT) == 0 ? "Yes" : "No") };
 		Page.rows[MainControls] = { text("Controls"), nullptr };
 		Page.rows[MainBack] = { text("Back"), nullptr };
 	}
@@ -194,6 +202,7 @@ extern "C" bool options_read(void)
 	Read = true;
 	if (platform_save_read(FileName, &read, sizeof(read)) == PLATFORM_SAVE_OK && IsWhole(read))
 		Now = read;
+	Now.helps_off = platform_helps_off(Now.helps_off);
 	Now.sum = SumOf(Now);
 	Kept = Now;
 	return SpanishWanted();

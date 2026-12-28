@@ -63,6 +63,9 @@ bool platform_spanish() { return getenv("SPANISH") != nullptr; }
 /* A recorded game has the buttons as the logic got them. */
 void platform_pad_map(const uint8_t *) { }
 void platform_pad_plain(bool) { }
+/* The games recorded before there were any had none of them. */
+static unsigned helps_off = 0xFF;
+uint8_t platform_helps_off(uint8_t) { return static_cast<uint8_t>(helps_off); }
 uint8_t *platform_scratch(uint32_t size)
 {
 	scratch.resize(size);
@@ -140,6 +143,7 @@ int main(int count, char **argv)
 		for (char *line = std::strtok(reinterpret_cast<char *>(text.data()), "\r\n"); line != nullptr; line = std::strtok(nullptr, "\r\n")) {
 			unsigned at, held;
 			(void)std::sscanf(line, "seed %x", &seed);
+			(void)std::sscanf(line, "helps off %x", &helps_off);
 			if (std::sscanf(line, "pad %u %x", &at, &held) == 2)
 				pads.emplace_back(at, held);
 		}

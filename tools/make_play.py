@@ -107,4 +107,158 @@ last = pad.index("}\n\nvoid Movement(Player &player)")
 pad = pad[:first] + "	// The map goes with the hero: the only stick is the one that walks.\n" + pad[last:]
 pad = once(pad, "\nnamespace devilution {\n", "\n#include \"pad.h\"\n\nnamespace devilution {\n")
 
-files_write("patched-play", "play.patch", (("diablo.cpp", diablo), ("towners.cpp", towners), ("control/control_infobox.cpp", infobox), ("loadsave.cpp", save), ("controls/plrctrls.cpp", pad)))
+# What asked for a click (https://github.com/cheviman/diablo-saturn/issues/3). In the spell book, up and down go from a spell to another
+# and A makes it the ready one.
+pad = once(pad, "		if ((gbIsHellfire && SpellbookTab < 4) || (!gbIsHellfire && SpellbookTab < 3))\n			SpellbookTab++;\n	}\n",
+	"		if ((gbIsHellfire && SpellbookTab < 4) || (!gbIsHellfire && SpellbookTab < 3))\n			SpellbookTab++;\n	}\n	SpellBookLineMove(dir.y == AxisDirectionY_UP ? -1 : dir.y == AxisDirectionY_DOWN ? 1 : 0);\n")
+pad = once(pad, "			ReleaseChrBtns(false);\n		return;\n	}\n\n	Interact();\n", "			ReleaseChrBtns(false);\n		return;\n	}\n	if (SpellbookFlag) {\n		SpellBookTake();\n		return;\n	}\n\n	Interact();\n")
+
+# Telekinesis gave the mouse a cursor and waited. Here it takes what is the nearest: an item or an object first, for a monster can be hit.
+pad = once(pad, "bool SpellHasActorTarget()\n{\n", """/* What telekinesis would be for, as if the mouse were on it; false, there is nothing. */
+bool TelekinesisTarget()
+{
+	constexpr int Reach = 8;	/* what is on the screen */
+	const Point from = MyPlayer->position.future;
+	int best = Reach + 1;
+
+	PlayerUnderCursor = nullptr;
+	pcursmonst = -1;
+	pcursitem = -1;
+	ObjectUnderCursor = nullptr;
+	if (leveltype == DTYPE_TOWN)
+		return false;
+	for (int y = from.y - Reach; y <= from.y + Reach; y++) {
+		for (int x = from.x - Reach; x <= from.x + Reach; x++) {
+			const Point tile { x, y };
+			const int distance = from.WalkingDistance(tile);
+			if (distance == 0 || distance >= best || !InDungeonBounds(tile) || (dFlags[x][y] & DungeonFlag::Lit) == DungeonFlag::None)
+				continue;
+			const int item = std::abs(dItem[x][y]) - 1;
+			const bool isItem = item >= 0 && !Items[item].isEmpty() && Items[item].selectionRegion != SelectionRegion::None;
+			Object *const object = isItem ? nullptr : FindObjectAtPosition(tile);
+			/* A barrel is only broken by hand, and a door opens by itself to who walks to it. */
+			if (!isItem && (object == nullptr || !object->canInteractWith() || object->IsDisabled() || object->_oBreak == 1 || object->_oDoorFlag))
+				continue;
+			/* What stands on the tile itself isn't in the way. */
+			if (!LineClearMissile(from, tile + GetDirection(tile, from)))
+				continue;
+			best = distance;
+			pcursitem = isItem ? item : -1;
+			ObjectUnderCursor = object;
+			cursPosition = tile;
+		}
+	}
+	if (best <= Reach)
+		return true;
+	FindActor();
+	return pcursmonst != -1;
+}
+
+bool SpellHasActorTarget()
+{
+""")
+pad = once(pad, "	UpdateSpellTarget(myPlayer._pRSpell);\n	CheckPlrSpell(false);\n", """	if (spl == SpellID::Telekinesis && !TelekinesisTarget()) {
+		myPlayer.Say(HeroSpeech::ICantCastThatHere);
+		return;
+	}
+
+	UpdateSpellTarget(myPlayer._pRSpell);
+	CheckPlrSpell(false);
+""")
+pad = once(pad, "	// While holding the button down we should retain target (but potentially lose it if it dies, goes out of view, etc)\n", """	/* The spell has been cast: it takes what there is now. */
+	if (pcurs == CURSOR_TELEKINESIS) {
+		if (TelekinesisTarget())
+			DoTelekinesis();
+		else
+			NewCursor(CURSOR_HAND);
+	}
+
+	// While holding the button down we should retain target (but potentially lose it if it dies, goes out of view, etc)
+""")
+pad = once(pad, "bool IsMovementHandlerActive()\n", "bool TelekinesisTarget();\n\nbool IsMovementHandlerActive()\n")
+
+# The inventory's B: gold opened a box to split it, which isn't drawn and has its figure typed; and a scroll that needs a monster did
+# nothing and said nothing. It is made the ready spell, and C reads it when there is one.
+pad = once(pad, """	Player &myPlayer = *MyPlayer;
+	const Item &item = GetInventoryItem(myPlayer, pcursinvitem);
+	if (item.isScroll()) {
+		if (TargetsMonster(item._iSpell)) {
+			return;
+		}
+""", """	Player &myPlayer = *MyPlayer;
+	const Item &item = GetInventoryItem(myPlayer, pcursinvitem);
+	if (item._itype == ItemType::Gold)
+		return;
+	if (item.isScroll()) {
+		if (TargetsMonster(item._iSpell) || item._iSpell == SpellID::Telekinesis) {
+			myPlayer._pRSpell = item._iSpell;
+			myPlayer._pRSplType = SpellType::Scroll;
+			return;
+		}
+""")
+
+# The spell book's line that the pad is on.
+book = text_get(SOURCE + "panels/spell_book.cpp")
+book = once(book, "void CheckSBook()\n{\n", """namespace {
+
+uint64_t SpellsKnown() { return InspectPlayer->_pMemSpells | InspectPlayer->_pISpells | InspectPlayer->_pAblSpells; }
+
+bool LineHasSpell(int line)
+{
+	const SpellID spell = GetSpellFromSpellPage(SpellbookTab, line);
+	return IsValidSpell(spell) && (SpellsKnown() & GetSpellBitmask(spell)) != 0;
+}
+
+} // namespace
+
+int SpellBookLine;
+
+void SpellBookLineMove(int step)
+{
+	constexpr int Lines = SpellBookPageEntries;
+	int line = SpellBookLine < 0 ? 0 : SpellBookLine;
+
+	/* No step: the page may be another one, or the hero may know another spell. */
+	if (step == 0 && LineHasSpell(line)) {
+		SpellBookLine = line;
+		return;
+	}
+	for (int i = 0; i < Lines; i++) {
+		line = (line + (step < 0 ? Lines - 1 : 1)) % Lines;
+		if (LineHasSpell(line)) {
+			SpellBookLine = line;
+			return;
+		}
+	}
+	SpellBookLine = -1;
+}
+
+bool SpellBookTake()
+{
+	SpellBookLineMove(0);
+	if (SpellBookLine < 0 || IsInspectingPlayer())
+		return false;
+
+	Player &player = *InspectPlayer;
+	const SpellID spell = GetSpellFromSpellPage(SpellbookTab, SpellBookLine);
+	player._pRSpell = spell;
+	player._pRSplType = (player._pAblSpells & GetSpellBitmask(spell)) != 0 ? SpellType::Skill
+	    : (player._pISpells & GetSpellBitmask(spell)) != 0 ? SpellType::Charges : SpellType::Spell;
+	RedrawEverything();
+	return true;
+}
+
+void CheckSBook()
+{
+""")
+book = once(book, "		yp += SpellBookDescription.height;\n	}\n}\n", """		yp += SpellBookDescription.height;
+	}
+#ifdef DIABLO_UI
+	if (SpellBookLine >= 0)
+		UnsafeDrawBorder2px(out, Rectangle { GetPanelPosition(UiPanels::Spell, { 7, 14 + SpellBookLine * SpellBookDescription.height }), Size { 306, 44 } }, PAL16_YELLOW + 2);
+#endif
+}
+""")
+book = once(book, "\nnamespace devilution {\n", "\n#include \"engine/palette.h\"\n#include \"engine/render/primitive_render.hpp\"\n#include \"pad.h\"\n\nnamespace devilution {\n")
+
+files_write("patched-play", "play.patch", (("diablo.cpp", diablo), ("towners.cpp", towners), ("control/control_infobox.cpp", infobox), ("loadsave.cpp", save), ("controls/plrctrls.cpp", pad), ("panels/spell_book.cpp", book)))

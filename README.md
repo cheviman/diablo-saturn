@@ -128,6 +128,11 @@ In the pause the cross goes from its lines to the panel's six buttons, left and 
 frame, A opens it and the game goes on. MAP is a page of the pause: the original's automap, moved with the cross and closed with B.
 Drawing the map takes 0.27 s in level 1, so it moves in steps, and a sound effect can be cut by it.
 
+- **What asked for a mouse** goes by the pad: in the spell book the cross moves a frame from spell to spell and A makes that one the ready
+  spell; telekinesis goes to the nearest lit item or object within 8 steps that the hero sees, or to the monster in front; a scroll with a
+  target becomes the ready spell. Gold is picked up and the belt filled again by themselves, and the options turn both off.
+  `tests/play/actions.sh` plays each of these on the PC.
+
 - **The pause doesn't blink:** the VDP1 shows the window out of the memory it is drawn in, and one that was cleared and drawn anew at
   every step lost its lines for two fields. A step draws only the lines that change, 32 rows at a time in other memory
   (`game/ui.cpp`, `BandsDraw`). `tests/ui/hud.txt` compares every step with the window drawn whole.
@@ -155,6 +160,7 @@ Drawing the map takes 0.27 s in level 1, so it moves in steps, and a sound effec
 | Title, saving, the console off and on, CONTINUE | the save loads back the same | the hero of before, in the town |
 | The start's notices: no cartridge, the memory full, not formatted, a damaged saved game | - | looked at; A goes on to the title |
 | The options: language, volumes and buttons, in the title and in the pause | by pad, looked at | the same after the console off and on; on level 1 C drinks the potion it was given |
+| The spell book, telekinesis and gold by the pad (`tests/play/actions.sh`) | 15 checks | not looked at |
 | In Spanish | the five recorded games, the same sums; every window and shop, a speech | title, notices, shop, windows and pause looked at. The shareware has no quests and nobody talks in it, so its speeches are seen on the PC alone |
 | Sound by itself (`tests/sound`, `notes/sound.md`) | - | 28 sounds, music, volume and sides against the originals |
 | Sound in that fight (`tests/sound/game.py`): 347 sounds asked for, of 25 kinds | - | 333 at the moment they were asked for (the control: 111); the other 14 each have another sound on top |

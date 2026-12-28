@@ -25,4 +25,10 @@ extern pause_choice PauseChoice;
 /* The hero hits where they are, without a step. */
 bool PadStandGround();
 
+/* The spell book's line the pad is on, of the page's seven, or -1 if none of its spells is known. A step up or down, or 0 when the page may
+ * be another; and that line's spell becomes the ready one (patched-play/panels/spell_book.cpp). */
+extern int SpellBookLine;
+void SpellBookLineMove(int step);
+bool SpellBookTake();
+
 } // namespace devilution
