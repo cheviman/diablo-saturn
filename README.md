@@ -126,6 +126,7 @@ The buttons as they are at first; the options change them:
 
 In the pause the cross goes from its lines to the panel's six buttons, left and right, and to the spell under them: the one it is on has a
 frame, A opens it and the game goes on. MAP is a page of the pause: the original's automap, moved with the cross and closed with B.
+Drawing the map takes 0.27 s in level 1, so it moves in steps, and a sound effect can be cut by it.
 
 - **The pause doesn't blink:** the VDP1 shows the window out of the memory it is drawn in, and one that was cleared and drawn anew at
   every step lost its lines for two fields. A step draws only the lines that change, 32 rows at a time in other memory

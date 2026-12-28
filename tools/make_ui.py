@@ -218,6 +218,38 @@ text = change(text, "			(gnScreenHeight - GetMainPanel().size.height) / 2\n", "	
 text = change(text, "	Point linePosition { 8, 8 };\n", "	Point linePosition { 24, 16 - ui_window_top() };	/* a television hides the edges */\n")
 head = "void DrawAutomapTile(const Surface &out, Point center, Point map)\n{\n"
 text = once(text, head, head + "#ifdef DIABLO_UI\n	constexpr int Reach = 48;	/* a tile's farthest dot, at the scale of 50 */\n	if (center.y < -Reach || center.y >= out.h() + Reach)\n		return;\n#endif\n")
+# A dot of the map was two divisions by 100, and a page of the town's took 0.45 s. The scale and the kind of map don't change here.
+text = once(text, "\nnamespace devilution {\n", """
+namespace devilution {
+
+#ifdef DIABLO_UI
+namespace {
+
+constexpr int MapScale = 50;
+
+constexpr Displacement MapOffset(AmWidthOffset x, AmHeightOffset y)
+{
+	return { MapScale * static_cast<int>(x) / 100, MapScale * static_cast<int>(y) / 100 };
+}
+
+constexpr int MapLine(AmLineLength l)
+{
+	return MapScale * static_cast<int>(l) / 100;
+}
+
+inline void MapDot(const Surface &out, Point position, uint8_t color)
+{
+	out.SetPixel(position, color);
+}
+
+} // namespace
+#define AmOffset MapOffset
+#define AmLine MapLine
+#define SetMapPixel MapDot
+#endif
+""")
+head = "void DrawAutomapText(const Surface &out)\n{\n"
+text = once(text, head, head + "#ifdef DIABLO_UI\n	if (ui_window_top() >= 64)	/* its lines end above */\n		return;\n#endif\n")
 put("automap.cpp", text)
 
 files_write("patched-play", "ui.patch", files)

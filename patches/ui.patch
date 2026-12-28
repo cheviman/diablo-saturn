@@ -561,7 +561,40 @@
  
  #include <algorithm>
  #include <cstdint>
-@@ -979,6 +982,11 @@
+@@ -31,6 +34,32 @@
+ #endif
+ 
+ namespace devilution {
++
++#ifdef DIABLO_UI
++namespace {
++
++constexpr int MapScale = 50;
++
++constexpr Displacement MapOffset(AmWidthOffset x, AmHeightOffset y)
++{
++	return { MapScale * static_cast<int>(x) / 100, MapScale * static_cast<int>(y) / 100 };
++}
++
++constexpr int MapLine(AmLineLength l)
++{
++	return MapScale * static_cast<int>(l) / 100;
++}
++
++inline void MapDot(const Surface &out, Point position, uint8_t color)
++{
++	out.SetPixel(position, color);
++}
++
++} // namespace
++#define AmOffset MapOffset
++#define AmLine MapLine
++#define SetMapPixel MapDot
++#endif
+ 
+ namespace {
+ Point Automap;
+@@ -979,6 +1008,11 @@
   */
  void DrawAutomapTile(const Surface &out, Point center, Point map)
  {
@@ -573,7 +606,7 @@
  	uint8_t colorBright = MapColorsBright;
  	uint8_t colorDim = MapColorsDim;
  	const MapExplorationType explorationType = static_cast<MapExplorationType>(AutomapView[std::clamp(map.x, 0, DMAXX - 1)][std::clamp(map.y, 0, DMAXY - 1)]);
-@@ -1264,7 +1272,11 @@
+@@ -1264,7 +1298,11 @@
  	} else {
  		screen = {
  			gnScreenWidth / 2,
@@ -585,10 +618,14 @@
  		};
  	}
  	screen += AmOffset(AmWidthOffset::None, AmHeightOffset::HalfTileDown);
-@@ -1426,7 +1438,11 @@
+@@ -1426,7 +1464,15 @@
   */
  void DrawAutomapText(const Surface &out)
  {
++#ifdef DIABLO_UI
++	if (ui_window_top() >= 64)	/* its lines end above */
++		return;
++#endif
 +#ifdef DIABLO_UI
 +	Point linePosition { 24, 16 - ui_window_top() };	/* a television hides the edges */
 +#else
