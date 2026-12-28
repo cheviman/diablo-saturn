@@ -132,7 +132,8 @@ Drawing the map takes 0.27 s in level 1, so it moves in steps, and a sound effec
   every step lost its lines for two fields. A step draws only the lines that change, 32 rows at a time in other memory
   (`game/ui.cpp`, `BandsDraw`). `tests/ui/hud.txt` compares every step with the window drawn whole.
 
-- **The control:** the disc sends each change of the pad with its tick and a sum of the game's state every 100 ticks. The PC plays that same
+- **The control:** the disc says each change of the pad with its tick and a sum of the game's state every 100 ticks, into its own memory (`logic/said.h`:
+  the serial port hung it in Mednafen, https://github.com/cheviman/saturn-fullset/issues/1117). The PC plays that same
   text (`tests/play/replay.sh`) and has to give the same sums: the picture, the panel and the sound may change nothing.
 - **Memory:** level 1 with all of the shareware's kinds is 4.7 MB as packed, and the cartridge has 4. The tiles, the objects and the
   monsters' animations that a level can't use are cut out as they are loaded: 3,969,024 bytes in the first run.

@@ -133,6 +133,7 @@ saturn_add_disc(play
 	LOW_WORK_RAM_SECTIONS ${_logic_low} ${_picture_low} ${_play_cold}
 )
 logic_target(play)
+target_compile_options(play PRIVATE "$<$<COMPILE_LANGUAGE:C>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/logic/said.h>")
 saturn_add_sound_driver(play)
 target_compile_definitions(play PRIVATE LOGIC_PICTURE LOGIC_PLAY PLAY_LEVEL=${PLAY_LEVEL} $<$<BOOL:${PLAY_UI}>:DIABLO_UI> $<$<BOOL:${PLAY_SOUND_SAY}>:SOUND_SAY>)
 target_include_directories(play PRIVATE game)

@@ -467,13 +467,12 @@ platform_say(const char *format, ...)
 	va_list all;
 
 	va_start(all, format);
-	vprintf(format, all);
-	va_end(all);
 #ifdef LOGIC_PLAY
-	va_start(all, format);
-	_log(format, all);
-	va_end(all);
+	_log(format, all);	/* said.h says why it isn't the serial port */
+#else
+	vprintf(format, all);
 #endif
+	va_end(all);
 }
 
 void
@@ -526,7 +525,9 @@ main(void)
 {
 	cdfs_path_entry_t entry;
 
+#ifndef LOGIC_PLAY
 	sci_fast();
+#endif
 	cpu_perf_init();
 #ifdef LOGIC_PLAY
 	/* The pad, and the clock that the seed and the saved game's date come from. The game that plays itself reads neither
