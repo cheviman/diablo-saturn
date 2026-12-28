@@ -160,15 +160,6 @@ bool GameLoad()
 		quest._qlog = from.log != 0;
 	}
 	UnPackPlayer(kept->hero, *MyPlayer);
-
-	/* Again as it was kept: a hero that changes by being kept would be another one every day. */
-	PlayerPack again;
-	PackPlayer(again, *MyPlayer);
-	unsigned others = 0;
-	for (size_t i = 0; i < sizeof(again); i++)
-		others += reinterpret_cast<const uint8_t *>(&again)[i] != reinterpret_cast<const uint8_t *>(&kept->hero)[i] ? 1 : 0;
-	platform_say("the hero of before: level %d, %d in gold, %d things, %u bytes others\n", MyPlayer->getCharacterLevel(), MyPlayer->_pGold,
-	    MyPlayer->_pNumInv, others);
 	std::free(kept);
 	return true;
 }

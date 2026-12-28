@@ -202,16 +202,11 @@ std::expected<void, std::string> NetworkMake()
 /* The level's own monsters down to so many: the last ones placed go, so that a pack's leader stays before the ones it leads. */
 void MonstersCut(size_t most)
 {
-	const size_t before = ActiveMonsterCount;
-
 	while (ActiveMonsterCount > most) {
 		const Point at = Monsters[ActiveMonsters[--ActiveMonsterCount]].position.tile;
 		dMonster[at.x][at.y] = 0;
 	}
 	MarkWalkabilityChanged();
-	platform_say("monsters: %u of the level's, %u kept\n", static_cast<unsigned>(before), static_cast<unsigned>(ActiveMonsterCount));
-	for (size_t i = 0; i < LevelMonsterTypeCount; i++)
-		platform_say("  kind %u: %s, colours %s\n", static_cast<unsigned>(i), LevelMonsterTypes[i].data().spritePath(), LevelMonsterTypes[i].data().trnFile.c_str());
 }
 
 } // namespace devilution

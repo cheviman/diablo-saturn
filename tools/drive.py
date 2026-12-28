@@ -96,7 +96,9 @@ def main():
 
 	power()
 	elf = symbols(os.path.join(HERE, os.environ.get("B", "build-pad"), os.environ.get("DISC", "play") + ".elf"))
-	log, count, tick, room = elf["_play_log"], elf["_play_log_count"], elf["_play_tick"], 0x2000
+	# The disc to play has none of the three: only what goes by frames (r, t, p, s, w) works with it.
+	says = "_play_log" in elf
+	log, count, tick, room = elf.get("_play_log", 0), elf.get("_play_log_count", 0), elf.get("_play_tick", 0), 0x2000
 	text = open(place(stop if stop != "-" else "play", ".txt"), "w", newline="\n")
 	told = 0
 
@@ -108,6 +110,8 @@ def main():
 
 	def listen():
 		nonlocal told
+		if not says:
+			return
 		said = number_at(count)
 		# Before the program starts the memory is anything.
 		if said == told or said < told or said > 1 << 20:
@@ -146,6 +150,8 @@ def main():
 
 	def tick_run(until):
 		"""Until the game's tick, by a frame at a time near it: a tick is three frames. What script says is pressed on the way."""
+		if not says:
+			raise SystemExit("this disc says no tick: build it with -DPLAY_SAY=ON")
 		last = frame + 6000
 		while True:
 			now = number_at(tick)
@@ -196,7 +202,7 @@ def main():
 			run(TAP)
 		elif step[:2] == "s:":
 			tool("screenshot", file=fresh(place(step[2:], ".png")))
-			print("%s at frame %d, tick %d" % (step[2:], frame, number_at(tick)), flush=True)
+			print("%s at frame %d, tick %d" % (step[2:], frame, number_at(tick) if says else 0), flush=True)
 		elif step[:2] == "w:":
 			keep(step[2:])
 		elif step[:2] == "l:":

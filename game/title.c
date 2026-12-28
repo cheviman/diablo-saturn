@@ -105,7 +105,6 @@ typedef struct title {
 	uint32_t frame_size;
 	uint32_t dots;			/* the VDP1's memory: the words and pentagrams, */
 	uint32_t places[2];		/* and the two places a logo frame is copied to */
-	uint32_t upload_us;		/* the longest copy of a logo frame */
 	bool spanish;
 	font_t *font;			/* on the heap, with a line's dots after it */
 	uint8_t *line;
@@ -211,16 +210,9 @@ static void
 _logo_copy(title_t *title, uint32_t frame, uint32_t place)
 {
 	const scu_dma_level_t level = scu_dma_level_unused_get();
-	cpu_perf_t time;
 
-	cpu_perf_start(&time);
 	scu_dma_transfer(level, (void *)title->places[place], title->logo + (frame * title->frame_size), title->frame_size);
 	scu_dma_transfer_wait(level);
-	cpu_perf_stop(&time);
-
-	const uint32_t us = cpu_perf_us_get(&time);
-
-	title->upload_us = (us > title->upload_us) ? us : title->upload_us;
 }
 
 static void
@@ -451,21 +443,17 @@ bool
 title_run(bool kept, uint8_t *room, uint32_t size, const title_hooks_t *hooks)
 {
 	static title_t title;
-	cpu_perf_t time;
 	fade_t fade;
 
 	memset(&title, 0, sizeof(title));
 	bitmap_start();
 
-	cpu_perf_start(&time);
 	if (!_load(&title, room, size)) {
 		printf("title: no TITLE.BIN, or no room for it\n");
 		free(title.font);
 		_video_leave(NULL);
 		return kept;
 	}
-	cpu_perf_stop(&time);
-	printf("title: loaded in %lu ms\n", (unsigned long)(cpu_perf_us_get(&time) / 1000));
 
 	if (!bitmap_set()) {
 		free(title.font);
@@ -552,6 +540,5 @@ title_run(bool kept, uint8_t *room, uint32_t size, const title_hooks_t *hooks)
 
 	_video_leave(&fade);
 	free(title.font);
-	printf("title: %lu fields, a logo frame copied in %lu us at the most\n", (unsigned long)fields, (unsigned long)title.upload_us);
 	return choice == SPRITE_CONTINUE;
 }

@@ -112,6 +112,9 @@ endif()
 # The game (logic/play.cpp). PLAY_PADS is a file of buttons that are pressed in the player's place, for the checks (tools/pads.py).
 set(PLAY_PADS "" CACHE STRING "A PADS.BIN to play by itself, or empty")
 set(PLAY_LEVEL 0 CACHE STRING "The level the hero starts on: 0 is the town")
+# The seed, the pad and the sums that tools/drive.py and tests/play/replay.sh need, and the figures: they take time and memory, so the disc
+# to play is made without them.
+option(PLAY_SAY "The played game says what the checks read" OFF)
 option(PLAY_SOUND_SAY "The played game says each sound it asks for (tests/sound/game.py)" OFF)
 # Code that runs between levels, in a shop or at the start.
 # The panel's plane is only copied from; the items are read a few at a time.
@@ -135,7 +138,8 @@ saturn_add_disc(play
 logic_target(play)
 target_compile_options(play PRIVATE "$<$<COMPILE_LANGUAGE:C>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/logic/said.h>")
 saturn_add_sound_driver(play)
-target_compile_definitions(play PRIVATE LOGIC_PICTURE LOGIC_PLAY PLAY_LEVEL=${PLAY_LEVEL} $<$<BOOL:${PLAY_UI}>:DIABLO_UI> $<$<BOOL:${PLAY_SOUND_SAY}>:SOUND_SAY>)
+target_compile_definitions(play PRIVATE LOGIC_PICTURE LOGIC_PLAY PLAY_LEVEL=${PLAY_LEVEL} $<$<BOOL:${PLAY_UI}>:DIABLO_UI> $<$<BOOL:${PLAY_SOUND_SAY}>:SOUND_SAY>
+	$<$<NOT:$<OR:$<BOOL:${PLAY_SAY}>,$<BOOL:${PLAY_SOUND_SAY}>>>:LOGIC_QUIET>)
 target_include_directories(play PRIVATE game)
 if(LOGIC_HOT)
 	set(_play_hot ${_play_sources})

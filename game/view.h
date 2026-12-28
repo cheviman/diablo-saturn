@@ -56,6 +56,13 @@ typedef struct view_map {
 /* What the last frames cost, in microseconds. */
 typedef enum { VIEW_RING, VIEW_LIGHT, VIEW_PICTURES, VIEW_WAIT, VIEW_LIST, VIEW_DECODE, VIEW_CUT, VIEW_LOAD, VIEW_FIGURES } view_figure_t;
 
+/* The disc to play counts none of it. */
+#ifdef LOGIC_QUIET
+#define VIEW_COUNT(...)	((void)0)
+#else
+#define VIEW_COUNT(...)	((void)(__VA_ARGS__))
+#endif
+
 typedef struct view_figures {
 	struct {
 		uint32_t sum, count, worst;

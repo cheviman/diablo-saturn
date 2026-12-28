@@ -200,6 +200,10 @@ _field_count(void *work __unused)
 	view_fields++;
 }
 
+#ifdef LOGIC_QUIET
+#define _time_begin(time)		((void)(time))
+#define _time_end(time, which)	((void)(time))
+#else
 static inline void
 _time_begin(cpu_perf_t *time)
 {
@@ -218,6 +222,7 @@ _time_end(cpu_perf_t *time, view_figure_t which)
 	view_figures.times[which].count++;
 	view_figures.times[which].worst = (us > view_figures.times[which].worst) ? us : view_figures.times[which].worst;
 }
+#endif
 
 /* A triangle's row i from the bottom: 2 to 32 dots and back. */
 static inline uint32_t
@@ -468,7 +473,7 @@ _ring_move(void)
 
 				if (seen || (ahead < PARTS_AHEAD)) {
 					ahead += seen ? 0 : 1;
-					view_figures.parts_late += seen ? 1 : 0;
+					VIEW_COUNT(view_figures.parts_late += seen ? 1 : 0);
 					parts[place] = want;
 					_part_draw(x, y);
 					drawn++;
@@ -520,7 +525,7 @@ _light_move(void)
 			}
 		}
 	}
-	view_figures.names += written;
+	VIEW_COUNT(view_figures.names += written);
 }
 
 /* A tile's piece and what is over it, in one number: there are fewer than 2048 pieces and 32 specials. */
@@ -681,7 +686,7 @@ _units_take(uint32_t count)
 			memset(&_units[at - count], 1, count);
 			next = at;
 			_units_used += count;
-			view_figures.units_worst = (_units_used > view_figures.units_worst) ? _units_used : view_figures.units_worst;
+			VIEW_COUNT(view_figures.units_worst = (_units_used > view_figures.units_worst) ? _units_used : view_figures.units_worst);
 			return at - count;
 		}
 	}
@@ -738,7 +743,7 @@ _things_place(void)
 		held_t * const held = _held_get(thing);
 
 		if (held == NULL) {
-			view_figures.no_room++;
+			VIEW_COUNT(view_figures.no_room++);
 			continue;
 		}
 
@@ -756,7 +761,7 @@ _things_place(void)
 
 			if (unit == UNIT_NONE) {
 				/* The old picture, if there is one, for a frame more. */
-				view_figures.no_room++;
+				VIEW_COUNT(view_figures.no_room++);
 				if (held->frame == NULL) {
 					continue;
 				}
@@ -774,7 +779,7 @@ _things_place(void)
 				held->draw_y = (int16_t)draw_y;
 				held->cut = cut;
 				_draws[_draw_count++] = (draw_t){ .thing = thing, .held = held, .done = false };
-				view_figures.dots += (uint32_t)frame->w * frame->h;
+				VIEW_COUNT(view_figures.dots += (uint32_t)frame->w * frame->h);
 			}
 		}
 		held->left = thing->left;
@@ -797,10 +802,10 @@ _things_place(void)
 		}
 		_held[i].seen = false;
 	}
-	view_figures.things += shown;
-	view_figures.things_worst = (shown > view_figures.things_worst) ? shown : view_figures.things_worst;
-	view_figures.pictures += _draw_count;
-	view_figures.pictures_worst = (_draw_count > view_figures.pictures_worst) ? _draw_count : view_figures.pictures_worst;
+	VIEW_COUNT(view_figures.things += shown);
+	VIEW_COUNT(view_figures.things_worst = (shown > view_figures.things_worst) ? shown : view_figures.things_worst);
+	VIEW_COUNT(view_figures.pictures += _draw_count);
+	VIEW_COUNT(view_figures.pictures_worst = (_draw_count > view_figures.pictures_worst) ? _draw_count : view_figures.pictures_worst);
 	_thing_count = shown;
 }
 
@@ -1045,8 +1050,8 @@ _show(uint32_t count)
 		vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0 | VDP2_SCRN_DISPTP_NBG1);
 	}
 	_shown = view_fields;
-	view_figures.fields[(fields < 8) ? fields : 7]++;
-	view_figures.frames++;
+	VIEW_COUNT(view_figures.fields[(fields < 8) ? fields : 7]++);
+	VIEW_COUNT(view_figures.frames++);
 	vdp2_scrn_scroll_x_set(VDP2_SCRN_NBG0, FIX16(0) + ((_camera_x & 1023) << 16));
 	vdp2_scrn_scroll_y_set(VDP2_SCRN_NBG0, FIX16(0) + ((_camera_y & 511) << 16));
 	vdp2_sync();
@@ -1075,7 +1080,7 @@ view_frame_start(void)
 
 	const uint32_t drawn = _ring_move();
 
-	view_figures.parts += drawn;
+	VIEW_COUNT(view_figures.parts += drawn);
 	if (drawn != 0) {
 		_time_end(&time, VIEW_RING);
 	}
@@ -1110,7 +1115,7 @@ view_thing_t *
 view_thing_add(void)
 {
 	if (_thing_count == VIEW_THINGS) {
-		view_figures.no_room++;
+		VIEW_COUNT(view_figures.no_room++);
 		return NULL;
 	}
 	return &_things[_thing_count++];
@@ -1378,7 +1383,6 @@ view_tiles_open(uint8_t *file, const view_map_t *map)
 	for (uint32_t i = 0; i < (VIEW_MAP * VIEW_MAP); i++) {
 		_seen[i] = (uint16_t)_seen_make(i);
 	}
-	printf("tiles: %lu bytes of blocks in low work RAM, %lu in the cartridge\n", (unsigned long)moved, (unsigned long)(kept - file));
 	return (uint32_t)(kept - file);
 }
 

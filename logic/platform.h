@@ -24,6 +24,12 @@ extern void platform_time_start(void);
 extern uint32_t platform_time_us(void);
 /* The bytes malloc has given and not got back. */
 extern uint32_t platform_heap(void);
+/* The disc to play says nothing and times nothing (CMakeLists.txt's PLAY_SAY is off): neither the text, its arguments nor the clock are in it. */
+#ifdef LOGIC_QUIET
+#define platform_say(...)	((void)0)
+#define platform_time_start()	((void)0)
+#define platform_time_us()	0U
+#endif
 /* The buttons held as tick `tick` begins, of the ones below. */
 extern uint32_t platform_pad(uint32_t tick);
 /* Which of the ones below, A to R by PLATFORM_PAD_BUTTONS' order, each of the pad's own is for the game; and whether they are the pad's own

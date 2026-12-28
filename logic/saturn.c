@@ -36,7 +36,7 @@
 /* A block's size, before it: 8 bytes, so that what follows keeps the allocator's alignment. */
 #define HEAD_SIZE		8
 
-#ifdef LOGIC_PLAY
+#if defined(LOGIC_PLAY) && !defined(LOGIC_QUIET)
 #define PLAY_LOG_SIZE		0x2000
 extern char play_log[PLAY_LOG_SIZE];
 extern volatile uint32_t play_log_count, play_tick;
@@ -47,7 +47,9 @@ static uint32_t _data_size;
 #ifdef DIABLO_UI
 static const uint8_t *_ui;
 #endif
+#ifndef LOGIC_QUIET
 static cpu_perf_t _time;
+#endif
 static uint32_t _heap;
 static const uint8_t *_tables;
 static const uint32_t *_pads;	/* PADS.BIN: the seed, how many, and by each a tick and the buttons from it on */
@@ -404,7 +406,7 @@ platform_pad(uint32_t tick)
 	static uint32_t silent;
 	smpc_peripheral_digital_t pad;
 
-#ifdef LOGIC_PLAY
+#if defined(LOGIC_PLAY) && !defined(LOGIC_QUIET)
 	play_tick = tick;
 #endif
 	if (_pads != NULL) {
@@ -443,6 +445,7 @@ platform_pad(uint32_t tick)
 	return mapped;
 }
 
+#ifndef LOGIC_QUIET
 #ifdef LOGIC_PLAY
 /* The last of what was said and how much it was in all, and the tick: tools/drive.py reads them out of the memory. */
 char play_log[PLAY_LOG_SIZE] __used;
@@ -467,13 +470,14 @@ platform_say(const char *format, ...)
 	va_list all;
 
 	va_start(all, format);
-#ifdef LOGIC_PLAY
+#if defined(LOGIC_PLAY) && !defined(SOUND_SAY)
 	_log(format, all);	/* said.h says why it isn't the serial port */
 #else
 	vprintf(format, all);
 #endif
 	va_end(all);
 }
+#endif
 
 void
 platform_stop(void)
@@ -483,6 +487,7 @@ platform_stop(void)
 	}
 }
 
+#ifndef LOGIC_QUIET
 void
 platform_time_start(void)
 {
@@ -496,6 +501,7 @@ platform_time_us(void)
 	cpu_perf_stop(&_time);
 	return cpu_perf_us_get(&_time);
 }
+#endif
 
 uint32_t
 platform_heap(void)
@@ -525,7 +531,7 @@ main(void)
 {
 	cdfs_path_entry_t entry;
 
-#ifndef LOGIC_PLAY
+#if !defined(LOGIC_PLAY) || defined(SOUND_SAY)
 	sci_fast();
 #endif
 	cpu_perf_init();

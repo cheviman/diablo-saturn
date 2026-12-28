@@ -67,8 +67,8 @@ constexpr size_t MonstersMost = 100;	/* a level's, what the tick's time allows *
 constexpr unsigned SumTicks = 100;
 xoshiro128plusplus Seeds;
 
-/* The slowest ticks: what the pad's part and all of it take. */
-uint32_t TickSum, TickWorst, PadSum, PadWorst, TickCount;
+/* What the last ticks took: said with the sum. */
+uint32_t TickSum, TickWorst;
 
 /* DoLoad (interfac.cpp): the level left is kept and the one the hero goes to is made or brought back. */
 void LevelEnter(interface_mode mode)
@@ -77,7 +77,6 @@ void LevelEnter(interface_mode mode)
 	lvl_entry entry = ENTRY_MAIN;
 	const bool first = mode == WM_DIABNEWGAME;
 
-	platform_say("level: %d, from %d, for %d\n", static_cast<int>(mode), currlevel, player.plrlevel);
 	platform_time_start();
 	/* PickCutscene's (interfac.cpp), of the ones there are. */
 	const bool town = mode == WM_DIABPREVLVL ? currlevel == 1 : mode != WM_DIABSETLVL && mode != WM_DIABRTNLVL && player.plrlevel == 0;
@@ -381,7 +380,6 @@ void Tick()
 	CheckCursMove();
 	plrctrls_after_check_curs_move();
 	RepeatPlayerAction();
-	PadSum += platform_time_us();
 	ProcessGameMessagePackets();
 	ProcessPlayers();
 	if (leveltype != DTYPE_TOWN) {

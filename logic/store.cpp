@@ -95,7 +95,6 @@ void StoreWrite(const char *name, const uint8_t *from, size_t size)
 	}
 	if (at != size) {
 		/* The level is made again when the hero comes back, as one never seen. */
-		platform_say("no room to keep %s\n", name);
 		return;
 	}
 	Entry &entry = Entries[EntryCount++];
@@ -103,8 +102,6 @@ void StoreWrite(const char *name, const uint8_t *from, size_t size)
 	entry.place = place;
 	entry.packed = static_cast<uint32_t>(to - store) - place;
 	entry.size = static_cast<uint32_t>(size);
-	platform_say("kept %s: %lu bytes in %lu, %lu of %lu used\n", name, static_cast<unsigned long>(size), static_cast<unsigned long>(entry.packed),
-	    static_cast<unsigned long>(place + entry.packed), static_cast<unsigned long>(room));
 }
 
 const uint8_t *StoreRead(const char *name, size_t *size)

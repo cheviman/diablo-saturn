@@ -132,7 +132,7 @@ Drawing the map takes 0.27 s in level 1, so it moves in steps, and a sound effec
   every step lost its lines for two fields. A step draws only the lines that change, 32 rows at a time in other memory
   (`game/ui.cpp`, `BandsDraw`). `tests/ui/hud.txt` compares every step with the window drawn whole.
 
-- **The control:** the disc says each change of the pad with its tick and a sum of the game's state every 100 ticks, into its own memory (`logic/said.h`:
+- **The control:** a disc made with `-DPLAY_SAY=ON` says each change of the pad with its tick and a sum of the game's state every 100 ticks, into its own memory (`logic/said.h`:
   the serial port hung it in Mednafen, https://github.com/cheviman/saturn-fullset/issues/1117). The PC plays that same
   text (`tests/play/replay.sh`) and has to give the same sums: the picture, the panel and the sound may change nothing.
 - **Memory:** level 1 with all of the shareware's kinds is 4.7 MB as packed, and the cartridge has 4. The tiles, the objects and the
@@ -226,9 +226,10 @@ The played game, after the above:
 	py -3.14t tools/packui.py
 	py -3.14t -I tools/packsound.py data/spawn.mpq upstream/devilutionx data/disc/sound
 	py -3.14t -I tools/packcut.py data/spawn data/disc
-	B=build-pad sh tools/disc.sh play_disc -DPLAY_UI=ON -DLOGIC_HOT=-O2
+	B=build-next sh tools/disc.sh play_disc -DPLAY_UI=ON -DLOGIC_HOT=-O2	(the disc to play: it says nothing)
+	B=build-pad sh tools/disc.sh play_disc -DPLAY_UI=ON -DLOGIC_HOT=-O2 -DPLAY_SAY=ON	(for the checks: the drive-*.sh read what it says)
 	mkdir -p out/pads && py -3.14t -I tools/pads.py tests/play/hunt.txt 1500 out/pads/PADS.BIN
-	B=build-play sh tools/disc.sh play_disc -DPLAY_UI=ON -DLOGIC_HOT=-O2 -DPLAY_LEVEL=2 -DPLAY_PADS=out/pads/PADS.BIN	(plays the fight by itself)
+	B=build-play sh tools/disc.sh play_disc -DPLAY_UI=ON -DLOGIC_HOT=-O2 -DPLAY_SAY=ON -DPLAY_LEVEL=2 -DPLAY_PADS=out/pads/PADS.BIN	(plays the fight by itself)
 	py -3.14t -I tools/pads.py tests/play/wear2.txt 6000 out/pads/wear/PADS.BIN
 	B=build-music sh tools/disc.sh play_disc -DPLAY_UI=ON -DLOGIC_FAST=ON -DLOGIC_HOT=-O2 -DPLAY_SOUND_SAY=ON -DPLAY_PADS=out/pads/wear/PADS.BIN
 	B=build-music py -3.14 -u -I tests/sound/goes_on.py 7300	(the music across two changes of weapon; with numpy, which the 3.14t lacks)

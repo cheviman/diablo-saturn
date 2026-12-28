@@ -857,7 +857,7 @@ void logic_scene_start(void)
 	Started = SceneField = view_fields;
 }
 
-#ifdef LOGIC_PLAY
+#if defined(LOGIC_PLAY) && !defined(LOGIC_QUIET)
 /* Every 100 ticks, 5 seconds: the frames there were and how many fields each took, 2 at the best. */
 void FramesTell()
 {
@@ -884,7 +884,7 @@ void logic_wait(void)
 		if (due > Ticks && Together < TicksTogether) {
 			Together++;
 			Ticks++;
-#ifdef LOGIC_PLAY
+#if defined(LOGIC_PLAY) && !defined(LOGIC_QUIET)
 			FramesTell();
 #endif
 			return;
