@@ -40,6 +40,7 @@
 #include "panels/quest_log.hpp"
 #include "panels/spell_list.hpp"
 #include "qol/stash.h"
+#include "spells.h"
 #include "stores.h"
 #include "towners.h"
 #include "track.h"
@@ -200,45 +201,123 @@ void PanelToggle(GameActionType type)
 	ProcessGameAction(GameAction { type });
 }
 
-/* The panels, as the original opens and closes them for a pad: the hand goes on what opens, and what it holds is put down before the
- * inventory closes. The same button closes what it opened. */
-bool WindowToggle()
-{
-	const bool held = (PadHeld & PLATFORM_PAD_L) != 0;
-	GameActionType type = GameActionType_NONE;
+/* The spell that was ready before the one that is: a button changes one for the other. */
+struct ReadySpell {
+	SpellID spell = SpellID::Invalid;
+	SpellType type = SpellType::Invalid;
+	bool operator==(const ReadySpell &) const = default;
+} ReadyNow, ReadyOther;
 
-	if ((PadPressed & PLATFORM_PAD_Z) != 0)
-		type = held ? GameActionType_TOGGLE_QUEST_LOG : GameActionType_TOGGLE_INVENTORY;
-	else if ((PadPressed & PLATFORM_PAD_R) != 0)
-		type = held ? GameActionType_TOGGLE_SPELL_BOOK : GameActionType_TOGGLE_CHARACTER_INFO;
-	else if ((PadPressed & PLATFORM_PAD_C) != 0 && (held || SpellSelectFlag))
-		type = GameActionType_TOGGLE_QUICK_SPELL_MENU;
-	if (type == GameActionType_NONE)
+void ReadyWatch()
+{
+	const ReadySpell now = { MyPlayer->_pRSpell, MyPlayer->_pRSplType };
+
+	if (!IsValidSpell(now.spell) || now == ReadyNow)
+		return;
+	if (IsValidSpell(ReadyNow.spell))
+		ReadyOther = ReadyNow;
+	ReadyNow = now;
+}
+
+/* Only if the hero still has it: a scroll may have been read, or a staff taken off. */
+void ReadySwap()
+{
+	Player &player = *MyPlayer;
+	uint64_t has = 0;
+
+	if (!IsValidSpell(ReadyOther.spell))
+		return;
+	switch (ReadyOther.type) {
+	case SpellType::Skill: has = player._pAblSpells; break;
+	case SpellType::Spell: has = player._pMemSpells; break;
+	case SpellType::Scroll: has = player._pScrlSpells; break;
+	case SpellType::Charges: has = player._pISpells; break;
+	default: break;
+	}
+	if ((has & GetSpellBitmask(ReadyOther.spell)) == 0)
+		return;
+	player._pRSpell = ReadyOther.spell;
+	player._pRSplType = ReadyOther.type;
+}
+
+/* The one that is open closes, as the original does it for a pad: what the hand holds is put down first. False: there is no place for it, and
+ * the inventory stays. */
+bool SectionClose()
+{
+	if (invflag)
+		PanelToggle(GameActionType_TOGGLE_INVENTORY);
+	if (invflag)
 		return false;
-	PanelToggle(type);
+	if (SpellbookFlag)
+		PanelToggle(GameActionType_TOGGLE_SPELL_BOOK);
+	if (CharFlag)
+		PanelToggle(GameActionType_TOGGLE_CHARACTER_INFO);
+	if (QuestLogIsOpen)
+		PanelToggle(GameActionType_TOGGLE_QUEST_LOG);
 	return true;
 }
 
-/* The cross in the pause: up and down inside a column, and the lines are between the panel's two. */
-void PauseMove()
-{
-	static constexpr struct {
-		pause_choice first, last;
-	} Columns[] = { { PauseCharacter, PauseMenu }, { PauseContinue, PauseOptions }, { PauseInventory, PauseSpell } };
-	int column = PauseChoice >= PauseInventory ? 2 : PauseChoice >= PauseCharacter ? 0 : 1;
-	int at = PauseChoice;
+/* The map was opened as a section, and closing it goes back to the game and not to the pause. */
+bool MapAlone;
 
-	if ((PadPressed & (PLATFORM_PAD_LEFT | PLATFORM_PAD_RIGHT)) != 0) {
-		column += (PadPressed & PLATFORM_PAD_LEFT) != 0 ? -1 : 1;
-		if (column < 0 || column > 2)
-			return;
-		at = Columns[column].first;
-	} else if ((PadPressed & PLATFORM_PAD_UP) != 0) {
-		at = at == Columns[column].first ? Columns[column].last : at - 1;
-	} else if ((PadPressed & PLATFORM_PAD_DOWN) != 0) {
-		at = at == Columns[column].last ? Columns[column].first : at + 1;
+void SectionOpen(int section)
+{
+	static constexpr GameActionType Types[] = { GameActionType_TOGGLE_INVENTORY, GameActionType_TOGGLE_CHARACTER_INFO, GameActionType_TOGGLE_SPELL_BOOK,
+		GameActionType_TOGGLE_QUEST_LOG };
+
+	if (section == SectionNow() || !SectionClose())
+		return;
+	if (section != SectionMap) {
+		PanelToggle(Types[section]);
+		return;
 	}
-	PauseChoice = static_cast<pause_choice>(at);
+	PauseMode = 2;
+	PauseChoice = PauseContinue;
+	platform_pad_plain(true);
+	MapAlone = true;
+	StartAutomap();
+}
+
+int SectionBeside(int section, bool before)
+{
+	return (section + (before ? SectionCount - 1 : 1)) % SectionCount;
+}
+
+/* What opens and closes the windows, and what changes the ready spell. */
+bool WindowToggle()
+{
+	const int section = SectionNow();
+	const bool held = (PadHeld & PLATFORM_PAD_L) != 0;
+
+	if (section >= 0) {
+		if ((PadPressed & (PLATFORM_PAD_L | PLATFORM_PAD_R)) != 0)
+			SectionOpen(SectionBeside(section, (PadPressed & PLATFORM_PAD_L) != 0));
+		else if ((PadPressed & PLATFORM_PAD_Z) != 0 && section != SectionInventory)
+			SectionOpen(SectionInventory);
+		/* In the inventory B uses what the hand is on. */
+		else if ((PadPressed & (section == SectionInventory ? PLATFORM_PAD_Z : PLATFORM_PAD_B)) != 0)
+			SectionClose();
+		else
+			return false;
+		return true;
+	}
+	if ((PadPressed & PLATFORM_PAD_Z) != 0)
+		SectionOpen(held ? SectionQuests : SectionInventory);
+	else if ((PadPressed & PLATFORM_PAD_R) != 0 && held)
+		SectionOpen(SectionSpells);
+	else if ((PadPressed & PLATFORM_PAD_R) != 0)
+		ReadySwap();
+	else if ((PadPressed & PLATFORM_PAD_C) != 0 && (held || SpellSelectFlag))
+		PanelToggle(GameActionType_TOGGLE_QUICK_SPELL_MENU);
+	else
+		return false;
+	return true;
+}
+
+void PauseEnd()
+{
+	PauseMode = 0;
+	platform_pad_plain(false);
 }
 
 /* The map is a page of the pause's and not, as the original's, over the game that goes on: every step of it is the whole window drawn again. */
@@ -249,6 +328,14 @@ void MapActions()
 
 	if ((PadPressed & (PLATFORM_PAD_A | PLATFORM_PAD_B | PLATFORM_PAD_C)) != 0) {
 		AutomapActive = false;
+		if (MapAlone)
+			PauseEnd();
+		return;
+	}
+	if ((PadPressed & (PLATFORM_PAD_L | PLATFORM_PAD_R)) != 0) {
+		AutomapActive = false;
+		PauseEnd();
+		SectionOpen(SectionBeside(SectionMap, (PadPressed & PLATFORM_PAD_L) != 0));
 		return;
 	}
 	ticks = PadPressed != 0 ? 0 : ticks + 1;
@@ -268,7 +355,7 @@ void MapActions()
 void PauseActions()
 {
 	bool over = (PadPressed & PLATFORM_PAD_START) != 0;
-	GameActionType opens = GameActionType_NONE;
+	int opens = -1;
 
 	if (over) {
 		options_close();
@@ -277,30 +364,26 @@ void PauseActions()
 		options_press(PadPressed);
 	} else if (AutomapActive) {
 		MapActions();
-	} else if ((PadPressed & (PLATFORM_PAD_UP | PLATFORM_PAD_DOWN | PLATFORM_PAD_LEFT | PLATFORM_PAD_RIGHT)) != 0) {
-		PauseMove();
+	} else if ((PadPressed & (PLATFORM_PAD_UP | PLATFORM_PAD_DOWN)) != 0) {
+		PauseChoice = static_cast<pause_choice>((PauseChoice + ((PadPressed & PLATFORM_PAD_UP) != 0 ? PauseCount - 1 : 1)) % PauseCount);
 	} else if ((PadPressed & PLATFORM_PAD_B) != 0) {
 		PauseChoice = PauseContinue;
 	} else if ((PadPressed & (PLATFORM_PAD_A | PLATFORM_PAD_C)) != 0) {
 		switch (PauseChoice) {
 		case PauseContinue: over = true; break;
-		case PauseOptions:
-		case PauseMenu: options_open(); break;
-		case PauseMap: StartAutomap(); break;
-		case PauseCharacter: opens = GameActionType_TOGGLE_CHARACTER_INFO; break;
-		case PauseQuests: opens = GameActionType_TOGGLE_QUEST_LOG; break;
-		case PauseInventory: opens = GameActionType_TOGGLE_INVENTORY; break;
-		case PauseSpells: opens = GameActionType_TOGGLE_SPELL_BOOK; break;
-		case PauseSpell: opens = GameActionType_TOGGLE_QUICK_SPELL_MENU; break;
+		case PauseOptions: options_open(); break;
+		case PauseMap:
+			MapAlone = false;
+			StartAutomap();
+			break;
+		default: opens = PauseChoice - PauseSections; break;
 		}
 	}
-	if (over || opens != GameActionType_NONE) {
-		PauseMode = 0;
-		platform_pad_plain(false);
-	}
+	if (over || opens >= 0)
+		PauseEnd();
 	/* The game goes on with it open, as with the buttons that open it in the game. */
-	if (opens != GameActionType_NONE)
-		PanelToggle(opens);
+	if (opens >= 0)
+		SectionOpen(opens);
 }
 
 /* InitPadmapActions (diablo.cpp), by the Saturn's buttons. */
@@ -365,6 +448,7 @@ void Actions()
 /* GameLogic (diablo.cpp), in its order. What the pad asks for is a message to oneself, and is read in the same tick. */
 void Tick()
 {
+	ReadyWatch();
 	Actions();
 	if (PauseMode != 0) {
 		/* The effect that is tried in the options, and the music. */
@@ -404,6 +488,11 @@ void Tick()
 } // namespace
 
 pause_choice PauseChoice;
+
+int SectionNow()
+{
+	return AutomapActive ? SectionMap : invflag ? SectionInventory : SpellbookFlag ? SectionSpells : CharFlag ? SectionCharacter : QuestLogIsOpen ? SectionQuests : -1;
+}
 
 uint32_t SeedNext()
 {

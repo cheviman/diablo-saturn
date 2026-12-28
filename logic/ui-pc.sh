@@ -23,14 +23,15 @@ sources() {
 		else echo "upstream/devilutionx/Source/$name"; fi
 	done
 	# The played game's own files are pc.sh's, with the copies here and the test in place of nopicture.cpp.
-	for name in $(sed -n 's/^\tMAIN="\(.*\)"$/\1/p' logic/pc.sh) logic/assets.cpp logic/pc.cpp logic/language.cpp logic/inflate.cpp logic/stubs.cpp; do
+	for name in $(sed -n 's/^\tMAIN="\(.*\)"$/\1/p' logic/pc.sh | sed 's/\${[A-Z]*:-\([^}]*\)}/\1/g') logic/assets.cpp logic/pc.cpp logic/language.cpp logic/inflate.cpp logic/stubs.cpp; do
 		case $name in logic/noscreen.cpp|logic/nopicture.cpp|logic/pcstats.cpp) ;; *) echo "$name" ;; esac
 	done
 	for name in "$OUT/gen/noscreen.cpp" "$OUT/gen/base.cpp" game/ui.cpp tests/ui/ui_pc.cpp; do echo "$name"; done
 }
 object() { echo "$1" | sed "s|^$OUT/||" | tr / _; }
 sources | sort -u |
-	xargs -P 8 -I{} sh -c 'o=$OUT/$(echo {} | sed "s|^$OUT/||" | tr / _).o; [ "$o" -nt "{}" ] && [ "$o" -nt game/ui.h ] || nice g++ $FLAGS -c {} -o $o || { rm -f $o; echo "FAILED {}"; }' 2>&1 | grep -E "FAILED|error" | head -30
+	xargs -P 16 -I{} sh -c 'o=$OUT/$(echo {} | sed "s|^$OUT/||" | tr / _).o; [ "$o" -nt "{}" ] && [ "$o" -nt game/ui.h ] || nice g++ $FLAGS -c {} -o $o || { rm -f $o; echo "FAILED {}"; }' 2>&1 | grep -E "FAILED|error" | head -30
 g++ -no-pie -Wl,--gc-sections -Wl,--no-demangle -Wl,--wrap=platform_tables_done $(sources | while read -r s; do echo "$OUT/$(object "$s").o"; done) -o "$OUT/ui_pc" 2> "$OUT/link.txt" || rm -f "$OUT/ui_pc"
 grep -o "undefined reference to .*" "$OUT/link.txt" | sort | uniq -c | sort -rn > "$OUT/undefined.txt"
 echo "undefined: $(wc -l < "$OUT/undefined.txt")"
+[ -e "$OUT/ui_pc" ] || { grep -v "undefined reference" "$OUT/link.txt" | head -5; exit 1; }

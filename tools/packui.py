@@ -1,8 +1,8 @@
 # Name:         packui.py
 # Description:  Makes data/disc/UI.BIN, what game/ui.cpp draws with, in the block logic/assets.cpp reads (packlogic.py's): py
 #               tools/packui.py, from the project's folder, after sh logic/ui-pc.sh in WSL (the character panel's background is made by
-#               the original's own code there). In both languages: the panel's buttons are painted once for each, and the
-#               rest of the words are written by the game, with the accents in the fonts.
+#               the original's own code there). The words are written by the game, with the accents in
+#               the fonts.
 # Version:      0.1.0
 # Created:      26-12-2026
 # Author:       Sebastian Toyos
@@ -43,8 +43,6 @@ ACCENTS = "áéíóúüñÁÉÍÓÚÜÑ¿¡ä©"
 # index (the slots' colours, the fonts' tables) still knows it from the others.
 SHADOW = 254
 DARK = 111
-# The row of a button where its letters begin, by the painted ones.
-BUTTON_TEXT = 0
 
 def solid(data):
 	return bytes(DARK if v == SHADOW else v or BLACK for v in data)
@@ -320,44 +318,6 @@ def character_background():
 	assert len(picture) == 320 * 352
 	return picture
 
-def buttons(panel):
-	"""The panel's six buttons, by language: how many, their width and height, each one's place on the panel, and their dots. The
-	Spanish ones are made as the original's LoadMainPanel makes its own: an empty button, clean where the word goes, and the word."""
-	import packtitle
-	width, height = 63, 19
-	places = [(9, 9), (9, 35), (9, 75), (9, 101), (560, 9), (560, 35)]
-	words, frames = ("personaje", "misiones", "mapa", "menú", "inv", "hechizos"), (0, 1, 1, 0, 1, 0)
-	places = [(x + 4, y + 17) for x, y in places]
-	head = bytes((len(places), width, height, 0)) + b"".join(struct.pack(">2H", *place) for place in places)
-	english = b"".join(bytes(dot for row in panel[1][y:y + height] for dot in row[x:x + width]) for x, y in places)
-	letters = packtitle.font("12-00")
-	empty, clean = (clx_dots(clx_black(read(OWN + "data/%s.clx" % name))) for name in ("panel8buc", "dirtybuc"))
-	colours = [read(OWN + "fonts/%s.trn" % name) for name in ("black", "buttonface")]
-	spanish = b""
-	for word, frame in zip(words, frames):
-		rows = [list(row) for row in empty[frame]]
-		def long(spacing):
-			return sum(letters[ord(c)][0] + spacing for c in word) - spacing
-		spacing = 2 if long(2) <= 38 else 1
-		while long(spacing) > width - 4:
-			spacing -= 1
-		left = (width - long(spacing)) // 2
-		for y, row in enumerate(clean[frame]):
-			for x in range(long(spacing)):
-				if row[x] is not None:
-					rows[7 + y][left + x] = row[x]
-		for table, down in zip(colours, (1, 0)):
-			x = left
-			for c in word:
-				glyph_width, glyph = letters[ord(c)]
-				for y, row in enumerate(glyph):
-					for column, dot in enumerate(row):
-						if dot is not None and 0 <= y + BUTTON_TEXT + down < height:
-							rows[y + BUTTON_TEXT + down][x + column] = solid([table[dot]])[0]
-				x += glyph_width + spacing
-		spanish += bytes(dot for row in rows for dot in row)
-	return {"buttons/en": head + english, "buttons/es": head + spanish}
-
 def clx_dots(data):
 	"""A CLX list's frames as rows from the top, None where nothing is."""
 	count = struct.unpack_from("<I", data)[0]
@@ -392,16 +352,13 @@ def infra(table):
 def main():
 	panel = cel_frames("ctrlpan/panel8", 640)[0]
 	assert len(panel[1]) == 144, len(panel[1])
-	bulbs = cel_frames("ctrlpan/p8bulbs", 88)
-	assert all(len(rows) == 88 for _, rows in bulbs), [len(rows) for _, rows in bulbs]
 	dot = clx_list([clx_frame(1, [[TRANSPARENT]])])
 	used, blank = icon_frames_used()
 
 	files = {
 		"black": bytes([BLACK, DARK]),
-		"panel": dots(panel),
-		"bulbs/life": lz4(dots(bulbs[0])),
-		"bulbs/mana": lz4(dots(bulbs[1])),
+		# DrawInvBelt's strip: all that the HUD has of the panel.
+		"belt": bytes(dot for row in panel[1][21:21 + 28] for dot in row[205:205 + 232]),
 		"bg/inv": lz4(panel_dots("data/inv/inv"), REACH),
 		"bg/quest": lz4(panel_dots("data/quest"), REACH),
 		"bg/spellbk": lz4(panel_dots("data/spellbk"), REACH),
@@ -423,7 +380,6 @@ def main():
 		"fonts/30-00.clx": font("30-00"),
 		# 42 is only the death's and the pause's words.
 		"fonts/42-00.clx": font("42-00", "You have diedHas muertoPausea?"),
-		**buttons(panel),
 		"plrgfx/infra.trn": bytes([0]) + solid(infra(read("data/spawn/plrgfx/infra.trn")))[1:],
 	}
 	files.update(trns())

@@ -18,7 +18,7 @@ This is a port of Diablo to the Sega Saturn. The game's logic is DevilutionX's, 
 - Inventory, character, spell book and belt from the pad
 - Music, sound effects, saved games, and options for the volumes and the buttons
 - The text in English and Spanish, the voices in English
-- High resolution, with the original art and panel at their size
+- High resolution, over the whole screen, with the original art at its size
 
 **How it runs**
 

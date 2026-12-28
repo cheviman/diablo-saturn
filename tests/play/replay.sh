@@ -8,6 +8,10 @@
 # Version:      0.2.0
 # Created:      27-12-2026
 # Author:       Sebastian Toyos
+# actions.sh builds in the same folder: one at a time.
+mkdir -p ~/diablo-play
+exec 9> ~/diablo-play/lock
+flock 9
 [ $# -gt 0 ] || set -- tests/play/town-a.txt tests/play/town-b.txt tests/play/wear.txt tests/play/walk.txt tests/play/hunt.txt
 # pc.sh goes by the files' dates, and the level is only a define of play.cpp's.
 build() {

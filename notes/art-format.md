@@ -99,17 +99,16 @@ The kinds are the CEL's: 0 the 32x32 dots; 1 runs; 2 and 3 the triangles (31 row
 16 whole ones). All from the bottom row up, and the blocks as tools/pack.py's block_bytes() leaves them: the triangles without the
 file's padding. Equal blocks (kind and bytes) are one. Each is at a multiple of 4.
 
-## `SCREEN.BIN`, `SCREEN0.BIN` to `SCREEN5.BIN`: the colours and the panel
+## `SCREEN.BIN`, `SCREEN0.BIN` to `SCREEN5.BIN`: the colours
 
-	0   u32  magic, 0x44534352
+	0   u32  magic, 0x44534332
 	4   u32  where the palettes are: 8 x 256 u16
 	8   u32  where the lights are: 8 x 256 bytes
-	12  u32  where the panel is: 80 x 16 cells of 64 bytes
-	16  u32  the colour that stands for black
+	12  u32  the colour that stands for black
 
-Palettes, lights, black and panel as tools/pack.py makes them for SCENE.BIN. `SCREEN.BIN` is from `l1.pal`; `SCREEN0.BIN` from
+Palettes, lights and black as tools/pack.py makes them for SCENE.BIN. `SCREEN.BIN` is from `l1.pal`; `SCREEN0.BIN` from
 `town.pal` (the town is always fully lit: the same layout all the same); `SCREEN1.BIN` to `SCREEN5.BIN` from `l1_1.pal` to
-`l1_5.pal`. Each stands alone, panel included.
+`l1_5.pal`. Each stands alone.
 
 ## The logic's blocks: `LOGIC2.BIN` and `TABLES.BIN`
 

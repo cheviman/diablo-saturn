@@ -21,7 +21,7 @@ The shareware's part, with the warrior:
 
 ## How it runs
 
-- **High resolution**, with the original art and panel at their size.
+- **High resolution**, over the whole screen, with the original art at its size.
 - **The scroll is made to go at 60**, and the characters at 20 pictures a second, the original game's own rate. In the fights measured so far, about 28 to 30 pictures a second in all.
 - **Both of the Saturn's CPUs** share the work of the characters.
 - **A level takes some 15 seconds to load.** That one we want to bring down.
@@ -42,7 +42,7 @@ Thank you for making this possible.
 3. Griswold's shop
 4. What he has for sale
 5. The cathedral's door
-6. Level 2: corpse bows behind the arches
+6. Level 2: the fallen ones
 7. Surrounded by the burning dead
-8. Character and inventory
+8. The inventory, with the five sections above it and the belt below
 9. The options: every button can be changed

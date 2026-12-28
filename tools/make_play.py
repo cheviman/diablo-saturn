@@ -61,7 +61,29 @@ towners = once(towners, "		towner.name = _(\"Slain Townsman\");\n", "		towner.na
 towners = once(towners, "		return towner->name;\n", "		return _(towner->name.data());\n")
 infobox = once(text_get(SOURCE + "control/control_infobox.cpp"), "InfoString = std::string_view(Towners[pcursmonst].name);", "InfoString = _(Towners[pcursmonst].name.data());")
 # The copy is in another folder.
-infobox = once(infobox, '#include "control.hpp"\n#include "control_panel.hpp"\n', '#include "control/control.hpp"\n#include "control/control_panel.hpp"\n')
+# The HUD's words are over the game: no panel's picture behind them, a black edge, and the lines closer in the 56 rows there are.
+infobox = once(infobox, "	const int space[] = { 18, 12, 6, 3, 0 };\n	Rectangle infoBox = InfoBoxRect;\n\n	SetPanelObjectPosition(UiPanels::Main, infoBox);\n", """#ifdef DIABLO_UI
+	const int space[] = { 0, 4, 2, 1, 0 };
+	const int lines = 1 + static_cast<int>(c_count(InfoString.str(), '\\n'));
+	Rectangle infoBox = ui_info_box(lines * (12 + space[std::min(4, lines - 1)]));
+#else
+	const int space[] = { 18, 12, 6, 3, 0 };
+	Rectangle infoBox = InfoBoxRect;
+
+	SetPanelObjectPosition(UiPanels::Main, infoBox);
+#endif
+""")
+infobox = once(infobox, "	        .flags = InfoColor | UiFlags::AlignCenter | UiFlags::VerticalCenter | UiFlags::KerningFitSpacing,\n	        .spacing = 2,\n	        .lineHeight = lineHeight,\n", """#ifdef DIABLO_UI
+	        .flags = InfoColor | UiFlags::Outlined | UiFlags::AlignCenter | UiFlags::VerticalCenter | UiFlags::KerningFitSpacing,
+#else
+	        .flags = InfoColor | UiFlags::AlignCenter | UiFlags::VerticalCenter | UiFlags::KerningFitSpacing,
+#endif
+	        .spacing = 2,
+	        .lineHeight = lineHeight,
+""")
+panel_box = "	DrawPanelBox(out, MakeSdlRect(InfoBoxRect.position.x, InfoBoxRect.position.y + PanelPaddingHeight, InfoBoxRect.size.width, InfoBoxRect.size.height), GetMainPanel().position + Displacement { InfoBoxRect.position.x, InfoBoxRect.position.y });\n"
+infobox = once(infobox, panel_box, "#ifndef DIABLO_UI\n" + panel_box + "#endif\n")
+infobox = once(infobox, '#include "control.hpp"\n#include "control_panel.hpp"\n', '#include "control/control.hpp"\n#include "control/control_panel.hpp"\n#ifdef DIABLO_UI\n#include "ui.h"\n#endif\n')
 
 # A level's bytes go to platform.h's store as they are, and are made and read where the next level's pictures will be: 160 KB that the
 # heap doesn't have. Nobody else reads them, so they aren't enciphered.

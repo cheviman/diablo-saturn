@@ -3,7 +3,7 @@
 	Description:  Makes the game disc's art files from the shareware's art: one .ART a monster folder, a missile
 	              graphic and a hero's look (dungeon and town), HERO.ART, OBJECTS.ART, ITEMS.ART, TOWNERS.ART (each
 	              frame's opaque box as runs, Huffman coded), L1.TIL and TOWN.TIL (the tiles, the arches and trees
-	              with them), SCREEN.BIN and SCREEN0..5.BIN (the palettes, the lights, the panel). Every .ART and .TIL
+	              with them), SCREEN.BIN and SCREEN0..5.BIN (the palettes, the lights). Every .ART and .TIL
 	              is decoded back from its own bytes and compared with the originals. The layout is
 	              notes/art-format.md's.
 	              Usage: py -3.14t -I packart.py <extracted folder> <DevilutionX folder> <out folder>
@@ -32,7 +32,7 @@ if len(sys.argv) != 4:
 ROOT, UPSTREAM, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 
 THREADS = 10
-MAGIC_ART, MAGIC_TIL, MAGIC_SCREEN = 0x44415254, 0x44544C31, 0x44534352
+MAGIC_ART, MAGIC_TIL, MAGIC_SCREEN = 0x44415254, 0x44544C31, 0x44534332
 CODE_LIMIT = 10
 END = 0
 CLEAR_MAX = 127
@@ -54,7 +54,6 @@ COW_WIDTH = 128
 PRIEST_WIDTH = 96
 # A CL2 frame's header has the place of every 32nd row from the bottom: what the width is checked against.
 CL2_HEADER_ROWS = 32
-PANEL_WIDTH, PANEL_HEIGHT = 640, 128
 MONSTER_ANIMATIONS = ("n", "w", "a", "h", "d", "s")
 HERO_ANIMATIONS = (("as", "wld", 96), ("aw", "wld", 96), ("at", "wld", 128), ("ht", "wld", 96), ("bl", "wld", 96),
 	("lm", "wld", 96), ("st", "wld", 96), ("wl", "wld", 96), ("dt", "wln", 128))
@@ -761,23 +760,6 @@ def pack_tiles(job):
 	return "%s %d bytes: %d blocks of %d bytes, %s" % (file_name, len(data), len(offsets), len(blocks), checked)
 
 
-def panel(palette_dots):
-	data = art.read(os.path.join(ROOT, "ctrlpan/panel8.cel"))
-	start, end = struct.unpack_from("<II", data, 4)
-	dots, at = [], start
-	while at < end:
-		run = data[at]
-		at += 1
-		if run >= 0x80:
-			dots += [0] * (256 - run)
-		else:
-			dots += data[at:at + run]
-			at += run
-	rows = [dots[i:i + PANEL_WIDTH] for i in range(0, len(dots), PANEL_WIDTH)][:PANEL_HEIGHT][::-1]
-	return b"".join(bytes(palette_dots[d] for d in rows[cy * 8 + y][cx * 8:cx * 8 + 8])
-		for cy in range(PANEL_HEIGHT // 8) for cx in range(PANEL_WIDTH // 8) for y in range(8))
-
-
 def pack_screen(job):
 	file_name, palette_path = job
 	raw = art.read(palette_path)
@@ -793,14 +775,12 @@ def pack_screen(job):
 			near = i if level == 0 and i != 254 else min((j for j in range(1, 256) if j != 254),
 				key=lambda j: sum((a - b) ** 2 for a, b in zip(want, palette[j])))
 			lights.append(near or black)
-	cells = panel([black if i == 0 else i for i in range(256)])
-	at_palettes = 20
+	at_palettes = 16
 	at_lights = at_palettes + len(palettes)
-	at_panel = at_lights + len(lights)
-	data = struct.pack(">5I", MAGIC_SCREEN, at_palettes, at_lights, at_panel, black) + palettes + bytes(lights) + cells
+	data = struct.pack(">4I", MAGIC_SCREEN, at_palettes, at_lights, black) + palettes + bytes(lights)
 	with open(os.path.join(OUT, file_name), "wb") as file:
 		file.write(data)
-	return "%s %d bytes: black is %d, panel %d bytes" % (file_name, len(data), black, len(cells))
+	return "%s %d bytes: black is %d" % (file_name, len(data), black)
 
 
 def main():

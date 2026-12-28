@@ -8,6 +8,7 @@
 #include "ui.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <optional>
@@ -16,7 +17,6 @@
 
 #include "automap.h"
 #include "control/control.hpp"
-#include "control/control_flasks.hpp"
 #include "controls/plrctrls.h"
 #include "cursor.h"
 #include "diablo.h"
@@ -38,6 +38,7 @@
 #include "inflate.h"
 #include "language.h"
 #include "pad.h"
+#include "platform.h"
 #include "panels/charpanel.hpp"
 #include "panels/info_box.hpp"
 #include "panels/quest_log.hpp"
@@ -51,8 +52,9 @@
 
 extern "C" {
 ui_box ui_window_box;
-ui_box ui_bottom_box;
-uint32_t ui_bottom_cells[UI_BOTTOM_H / 8][3];
+ui_box ui_hud_box;
+uint32_t ui_hud_cells[UI_HUD_H / 8][3];
+uint32_t ui_tabs_cells[UI_TABS_H / 8][3];
 uint8_t ui_black, ui_dark;
 }
 
@@ -61,15 +63,15 @@ namespace devilution {
 namespace {
 
 constexpr int ScreenHeight = 480;
-constexpr int BottomTop = ScreenHeight - UI_BOTTOM_H;
 constexpr int PanelTop = 352;
 constexpr int SideWidth = 320;
 constexpr int CellsAcross = UI_WIDTH / 8;
-constexpr int CellsDown = UI_BOTTOM_H / 8;
+constexpr int CellsDown = UI_HUD_H / 8;
 constexpr int SmallIconWidth = 37;
 constexpr int SmallIconHeight = 38;
 constexpr int LargeIconSize = 56;
-constexpr int BulbSize = 88;
+/* The belt's strip in the original's panel, which is all that UI.BIN has of it: where, and how wide. */
+constexpr int BeltX = 205, BeltY = 21, BeltWidth = 232;
 /* The held item at its biggest, 2 x 3 slots, with its outline. */
 constexpr int CursorSaveSize = 58 * 86;
 
@@ -121,7 +123,7 @@ const uint8_t *Find(std::string_view name, size_t *size)
 	return nullptr;
 }
 
-/* LZ4's blocks into the scratch: what is unpacked at each redraw (a side panel's background, a flask's bulb), which is why it isn't
+/* LZ4's blocks into the scratch: what is unpacked at each redraw (a side panel's background), which is why it isn't
  * deflate. The scratch keeps the last 8192 dots, as far back as tools/packui.py lets a match reach, and each row of `width` that is
  * whole goes to `row`. */
 constexpr uint32_t ScratchSize = 8192;
@@ -210,7 +212,7 @@ __attribute__((optimize("O2"))) void UnpackSide(const char *name, uint8_t *dots)
 }
 
 /* The surfaces: the SDL surfaces that DevilutionX draws on are made by hand, over memory that is somebody else's. */
-SDL_Surface WindowDots, BottomDots, PanelDots, BulbDots;
+SDL_Surface WindowDots, HudDots, PanelDots;
 
 void SurfaceSet(SDL_Surface &surface, const uint8_t *dots, int w, int h)
 {
@@ -225,10 +227,18 @@ Surface WindowSurface()
 	return Surface(&WindowDots, SDL_Rect { 0, 0, UI_WIDTH, UI_WINDOW_H });
 }
 
-/* The screen's coordinates over the bottom's memory: nothing that is drawn there goes above its first row. */
-Surface BottomSurface()
+Surface HudSurface()
 {
-	return Surface(&BottomDots, SDL_Rect { 0, -BottomTop, UI_WIDTH, ScreenHeight });
+	return Surface(&HudDots, SDL_Rect { 0, 0, UI_WIDTH, UI_HUD_H });
+}
+
+/* From the original's screen to the HUD: its belt (205, 357) goes to (120, 26), and its spell (565, 416) to (16, 0). */
+constexpr Displacement BeltShift = { 120 - BeltX, 26 - 357 }, SpellShift = { 16 - 565, 0 - 416 };
+
+/* The screen's coordinates over the HUD's memory, for one part of it: what is drawn there may not go out of the HUD. */
+Surface HudSurface(Displacement shift)
+{
+	return Surface(&HudDots, SDL_Rect { shift.deltaX, shift.deltaY, UI_WIDTH - shift.deltaX, UI_HUD_H - shift.deltaY });
 }
 
 struct Hash {
@@ -318,9 +328,17 @@ void KeepingStatPoints(F &&draw)
 	InspectPlayer->_pStatPts = points;
 }
 
+/* The pause's list has the screen for itself: the window under it is put away, and is drawn again when the game goes on. */
+bool PauseListed()
+{
+	return PauseMode != 0 && !options_opened() && !AutomapActive && !MyPlayerIsDead;
+}
+
 uint32_t LeftSignature()
 {
 	Hash hash;
+	if (PauseListed())
+		return 0;
 	if (CharFlag) {
 		hash.add(1u);
 		KeepingStatPoints([&hash]() {
@@ -343,6 +361,8 @@ uint32_t LeftSignature()
 uint32_t RightSignature()
 {
 	Hash hash;
+	if (PauseListed())
+		return 0;
 	const Player &player = *InspectPlayer;
 	if (invflag) {
 		hash.add(1u);
@@ -457,7 +477,7 @@ uint32_t OverSignature()
 }
 
 /* The lines that the pad goes through in the pause are apart from the rest: a step changes two of them, and the window isn't made anew. */
-constexpr int PauseContinueY = 204, PauseOptionsY = 236;
+constexpr int PauseTop = 142, PausePitch = 27;
 constexpr int OptionsPitch = 25, OptionsHeadingHeight = 34;
 
 struct PauseRows {
@@ -477,11 +497,12 @@ PauseRows RowsNow()
 	if (PauseMode == 0 || AutomapActive || MyPlayerIsDead)
 		return rows;
 	if (!options_opened()) {
-		rows.count = 2;
-		rows.y[0] = PauseContinueY;
-		rows.y[1] = PauseOptionsY;
-		rows.hash[0] = PauseChoice == PauseContinue;
-		rows.hash[1] = PauseChoice == PauseOptions;
+		static_assert(PauseCount <= OPTIONS_ROWS);
+		rows.count = PauseCount;
+		for (int i = 0; i < PauseCount; i++) {
+			rows.y[i] = static_cast<int16_t>(PauseTop + i * PausePitch);
+			rows.hash[i] = PauseChoice == i;
+		}
 		return rows;
 	}
 	const options_page_t &page = *options_page();
@@ -500,6 +521,8 @@ PauseRows RowsNow()
 
 void DrawLeft(uint8_t *dots, Area &area)
 {
+	if (PauseListed())
+		return;
 	const Surface out = WindowSurface();
 	if (CharFlag) {
 		UnpackSide("bg/char", dots);
@@ -520,6 +543,8 @@ void DrawLeft(uint8_t *dots, Area &area)
 
 void DrawRight(uint8_t *dots, Area &area)
 {
+	if (PauseListed())
+		return;
 	const Surface out = WindowSurface();
 	if (invflag) {
 		UnpackSide("bg/inv", dots + SideWidth);
@@ -575,16 +600,19 @@ void DrawOptions(const Surface &out)
 
 void DrawPause(const Surface &out)
 {
-	DrawString(out, _("Pause"), { { 0, 88 - WindowTop }, { UI_WIDTH, 0 } },
+	const int section = SectionNow();
+
+	DrawString(out, _("Pause"), { { 0, 40 - WindowTop }, { UI_WIDTH, 0 } },
 	    { .flags = UiFlags::FontSize42 | UiFlags::ColorGold | UiFlags::AlignCenter, .spacing = 2 });
 	if (const char *said = options_lost() ? "The options could not be kept" : GameSaveSaid(); said != nullptr)
-		PauseLine(out, _(said), 0, UI_WIDTH, 156, UiFlags::ColorWhite | UiFlags::AlignCenter);
-	const auto choice = [&out](std::string_view text, bool chosen, int y) {
-		PauseLine(out, chosen ? StrCat("> ", text, " <") : std::string(text), 0, UI_WIDTH, y, ColorOf(chosen) | UiFlags::AlignCenter);
-	};
-	choice(_("Continue"), PauseChoice == PauseContinue, PauseContinueY);
-	choice(_("Options"), PauseChoice == PauseOptions, PauseOptionsY);
-	PauseLine(out, _("Left, right: the panel's buttons"), 0, UI_WIDTH, 276, UiFlags::ColorGold | UiFlags::AlignCenter);
+		PauseLine(out, _(said), 0, UI_WIDTH, 108, UiFlags::ColorWhite | UiFlags::AlignCenter);
+	for (int i = 0; i < PauseCount; i++) {
+		const std::string_view text = language_text(i == PauseContinue ? "Continue" : i == PauseOptions ? "Options" : SectionNames[i - PauseSections]);
+		const bool chosen = PauseChoice == i;
+		/* The section that is open under the pause is lit too. */
+		const UiFlags colour = !chosen && section >= 0 && i == PauseSections + section ? UiFlags::ColorYellow : ColorOf(chosen);
+		PauseLine(out, chosen ? StrCat("> ", text, " <") : std::string(text), 0, UI_WIDTH, PauseTop + i * PausePitch, colour | UiFlags::AlignCenter);
+	}
 }
 
 /* The map alone: the side panels are left out, and the original would put its middle beside them. */
@@ -642,7 +670,7 @@ bool RowsDraw(uint8_t *dots, const PauseRows &rows)
 	/* The options' box is opaque between these. */
 	if (options_opened())
 		return BandsDraw(dots, 32, 608, y0, y1, DrawOptions);
-	if (IsLeftPanelOpen() || IsRightPanelOpen() || SpellSelectFlag || IsPlayerInStore() || qtextflag)
+	if (SpellSelectFlag || IsPlayerInStore() || qtextflag)
 		return false;
 	return BandsDraw(dots, 0, UI_WIDTH, y0, y1, DrawPause);
 }
@@ -669,8 +697,10 @@ void DrawOver(Area &area)
 			area.add(432, 296, 208, 40);
 	}
 	if (LevelButtonShown()) {
-		DrawLevelButton(out);
-		area.add(0, 288, 120, 64);
+		/* 16 rows higher than the original's: the HUD's spell is over the window's last ones. */
+		constexpr int Raised = 16;
+		DrawLevelButton(Surface(&WindowDots, SDL_Rect { 0, -Raised, UI_WIDTH, UI_WINDOW_H + Raised }));
+		area.add(0, 288 - Raised, 120, 64);
 	}
 	if (qtextflag) {
 		DrawQText(out);
@@ -679,8 +709,10 @@ void DrawOver(Area &area)
 	if (SpellSelectFlag) {
 		DrawSpellList(out);
 		SpellListInfo = InfoString.str().empty() ? StringOrView {} : StringOrView { std::string(InfoString.str()) };
+		/* A name is centred under its icon and can be wider than it (the Spanish "Habilidad"). */
+		constexpr int NameOut = 16;
 		for (const SpellListItem &item : GetSpellListItems())
-			area.add(item.location.x, item.location.y - LargeIconSize, LargeIconSize, LargeIconSize + 1);
+			area.add(item.location.x - NameOut, item.location.y - LargeIconSize, LargeIconSize + 2 * NameOut, LargeIconSize + 1);
 	}
 	if (Messaging) {
 		DrawDiabloMsg(out);
@@ -695,7 +727,7 @@ void DrawOver(Area &area)
 			area.add(24, 24, 592, 304);
 		} else {
 			DrawPause(out);
-			area.add(0, 80, UI_WIDTH, 216);
+			area.add(0, 32, UI_WIDTH, 304);
 		}
 	}
 }
@@ -708,11 +740,20 @@ void DrawScroll()
 	ui_qtext_content(out.subregionY(49, 260));
 }
 
+/* The sections' line as it was drawn: TabsNow()'s, or ~0, not at all. */
+uint32_t Tabs = ~0u;
+/* The sections' line as it was last drawn: only what is another now is drawn again. */
+struct {
+	bool drawn, spanish;
+	int section;
+	char ends[2];
+} Line;
+
 /* ---- the cursor ---- */
 
 struct CursorWanted {
 	uint32_t hash;
-	Point position; /* The sprite's bottom left, on the screen. */
+	Point position; /* The sprite's bottom left, in its buffer. */
 	ui_box box;
 	bool bottom;
 };
@@ -720,15 +761,16 @@ struct CursorWanted {
 CursorWanted CursorNow()
 {
 	CursorWanted wanted {};
-	if (pcurs <= CURSOR_NONE || qtextflag || IsPlayerInStore()
+	if (pcurs <= CURSOR_NONE || qtextflag || PauseListed() || AutomapActive || IsPlayerInStore()
 	    || !(invflag || pcurs == CURSOR_TELEPORT || (CharFlag && MyPlayer->_pStatPts > 0)))
 		return wanted;
 	const Size size = GetInvItemSize(pcurs);
 	const Displacement offset = MyPlayer->HoldItem.isEmpty() ? Displacement { 0, 0 } : Displacement { size.width / 2, size.height / 2 };
 	const Point corner = MousePosition - offset;
 	wanted.bottom = MousePosition.y >= PanelTop;
-	wanted.position = corner + Displacement { 0, size.height - 1 };
-	wanted.box = { corner.x - 1, corner.y - 1 - (wanted.bottom ? BottomTop : 0), size.width + 2, size.height + 2 };
+	const Point shown = corner + (wanted.bottom ? BeltShift : Displacement { 0, 0 });
+	wanted.position = shown + Displacement { 0, size.height - 1 };
+	wanted.box = { shown.x - 1, shown.y - 1, size.width + 2, size.height + 2 };
 	Hash hash;
 	hash.add(static_cast<uint32_t>(pcurs));
 	hash.add(static_cast<uint32_t>(corner.x << 16 ^ corner.y));
@@ -757,7 +799,7 @@ void CursorCopy(uint8_t *dots, const ui_box &box, int height, bool restore)
 
 void CursorDraw(const CursorWanted &wanted)
 {
-	const Surface out = wanted.bottom ? BottomSurface() : WindowSurface();
+	const Surface out = wanted.bottom ? HudSurface() : WindowSurface();
 	const ClxSprite sprite = ui_item_sprite(pcurs);
 	if (pcurs >= CURSOR_FIRSTITEM && !MyPlayer->HoldItem.isEmpty()) {
 		ClxDrawOutline(out, GetOutlineColor(MyPlayer->HoldItem, true), wanted.position, sprite);
@@ -767,26 +809,25 @@ void CursorDraw(const CursorWanted &wanted)
 	}
 }
 
-/* ---- the bottom ---- */
+/* ---- the HUD ---- */
 
-/* The parts of the bottom, in its own coordinates. */
-constexpr ui_box LifeArea = { 96, 0, 88, 104 };
-constexpr ui_box ManaArea = { 464, 0, 88, 104 };
-constexpr ui_box BeltArea = { 205, 21, 232, 28 };
-constexpr ui_box SpellArea = { 565, 80, 56, 56 };
-constexpr ui_box InfoArea = { 177, 62, 288, 64 };
-
-/* What the pause's choice goes round of, from PauseCharacter on: control_panel.cpp's MainPanelButtonRect, 16 rows lower here, and the spell. */
-constexpr int MarkGap = 2;
-constexpr ui_box MarkedAreas[] = { { 9, 25, 71, 20 }, { 9, 51, 71, 20 }, { 9, 91, 71, 20 }, { 9, 117, 71, 20 },
-	{ 560, 25, 71, 20 }, { 560, 51, 71, 20 }, SpellArea };
+/* The parts of the HUD, in its own coordinates. With a window open its first rows lie over the window's last ones: only the spell and the
+ * words' first line go so high. */
+constexpr ui_box SpellArea = { 16, 0, 56, 56 };
+constexpr ui_box LifeArea = { 80, 12, 14, 44 };
+constexpr ui_box ManaArea = { 98, 12, 14, 44 };
+constexpr ui_box HintArea = { 120, 11, 240, 14 };
+constexpr ui_box BeltArea = { 120, 26, 232, 28 };
+constexpr ui_box InfoArea = { 360, 0, 264, 56 };
+/* UpdateHitPointPercentage's whole. */
+constexpr int BarWhole = 81;
 
 struct Parts {
-	uint32_t life, mana, belt, spell, info, infoAfter, marked;
-	const uint8_t *panel;
-} Bottom;
+	uint32_t life, mana, belt, spell, info, infoAfter, hint;
+	bool drawn;
+} Hud;
 
-/* The rectangles drawn on in a call, one by one: the two globes at once are not a reason to look through the whole panel. */
+/* The rectangles drawn on in a call, one by one: the two ends at once are not a reason to look through the whole HUD. */
 struct Touched {
 	ui_box list[10];
 	int count = 0;
@@ -803,7 +844,7 @@ void CellsCheck(const uint8_t *dots, const ui_box &box, Area &changed)
 	if (box.w <= 0 || box.h <= 0)
 		return;
 	const int x0 = std::max(box.x, 0) / 8, x1 = (std::min(box.x + box.w, UI_WIDTH) + 7) / 8;
-	const int y0 = std::max(box.y, 0) / 8, y1 = (std::min(box.y + box.h, UI_BOTTOM_H) + 7) / 8;
+	const int y0 = std::max(box.y, 0) / 8, y1 = (std::min(box.y + box.h, UI_HUD_H) + 7) / 8;
 	for (int cy = y0; cy < y1; cy++) {
 		for (int cx = x0; cx < x1; cx++) {
 			/* Four dots at once: byte by byte, a line of text took the SH-2 more than a frame. The halves change places so that no
@@ -817,64 +858,77 @@ void CellsCheck(const uint8_t *dots, const ui_box &box, Area &changed)
 			}
 			if (hash != CellHash[cy][cx]) {
 				CellHash[cy][cx] = hash;
-				ui_bottom_cells[cy][cx >> 5] |= 1u << (cx & 31);
+				ui_hud_cells[cy][cx >> 5] |= 1u << (cx & 31);
 				changed.add(cx * 8, cy * 8, 8, 8);
 			}
 		}
 	}
 }
 
-/* The panel's dots under a part, and nothing above the panel. */
-void BottomRestore(uint8_t *dots, const uint8_t *panel, const ui_box &box)
+/* Full at the top, a dot of it for as long as there is anything. */
+void Bar(const Surface &out, const ui_box &box, uint32_t value, uint8_t colour)
 {
-	for (int y = box.y; y < box.y + box.h; y++) {
-		uint8_t *row = dots + y * UI_WIDTH + box.x;
-		if (y < UI_BOTTOM_H - (ScreenHeight - PanelTop))
-			std::memset(row, 0, box.w);
-		else
-			std::memcpy(row, panel + y * UI_WIDTH + box.x, box.w);
-	}
+	static constexpr uint8_t Shades[] = { 11, 9, 7, 6, 6, 7, 8, 9, 11, 12 };
+	static_assert(std::size(Shades) == LifeArea.w - 4 && LifeArea.w == ManaArea.w);
+	const int whole = box.h - 4;
+	const int rows = value == 0 ? 0 : std::max(1, static_cast<int>(value) * whole / BarWhole);
+
+	FillRect(out, box.x, box.y, box.w, box.h, ui_black);
+	FillRect(out, box.x + 1, box.y + 1, box.w - 2, box.h - 2, PAL16_YELLOW + 8);
+	FillRect(out, box.x + 2, box.y + 2, box.w - 4, whole, ui_black);
+	for (int x = 0; x < box.w - 4; x++)
+		FillRect(out, box.x + 2 + x, box.y + 2 + whole - rows, 1, rows, colour + Shades[x]);
 }
 
-/* The percentages are the player's, and only the original's drawing sets them: put back what was there. */
-void Flask(uint8_t *dots, bool life)
-{
-	const Surface out = BottomSurface();
-	Player &player = *MyPlayer;
-	BottomRestore(dots, Bottom.panel, life ? LifeArea : ManaArea);
-	/* The empty bulb is unpacked into the scratch for as long as its flask is drawn. */
-	static_assert(BulbSize * BulbSize <= ScratchSize);
-	Unpack(life ? "bulbs/life" : "bulbs/mana", BulbSize, [](uint32_t) {});
-	const auto percent = life ? player._pHPPer : player._pManaPer;
-	if (life) {
-		player.UpdateHitPointPercentage();
-		DrawLifeFlaskLower(out, true);
-		DrawLifeFlaskUpper(out);
-		player._pHPPer = percent;
-	} else {
-		player.UpdateManaPercentage();
-		DrawManaFlaskLower(out, true);
-		DrawManaFlaskUpper(out);
-		player._pManaPer = percent;
-	}
-}
-
-uint32_t LifeSignature()
+uint32_t LifeNow()
 {
 	const auto before = MyPlayer->_pHPPer;
 	MyPlayer->UpdateHitPointPercentage();
 	const uint32_t value = MyPlayer->_pHPPer;
 	MyPlayer->_pHPPer = before;
-	return value + 1;
+	return value;
 }
 
-uint32_t ManaSignature()
+uint32_t ManaNow()
 {
 	const auto before = MyPlayer->_pManaPer;
 	MyPlayer->UpdateManaPercentage();
 	const uint32_t value = MyPlayer->_pManaPer;
 	MyPlayer->_pManaPer = before;
-	return value + 1;
+	return value;
+}
+
+/* What the buttons do in what is open, by the letters that the player has given them. */
+const char *HintNow()
+{
+	static char hint[64];
+	const char *what = nullptr;
+	char last = options_button(PLATFORM_PAD_B);
+
+	/* The pause and its map have the pad's own letters. */
+	if (AutomapActive) {
+		std::snprintf(hint, sizeof(hint), language_text("%c: close"), 'B');
+		return hint;
+	}
+	if (PauseMode != 0 || MyPlayerIsDead || IsPlayerInStore() || qtextflag)
+		return "";
+	if (invflag) {
+		std::snprintf(hint, sizeof(hint), language_text("%c: take  %c: use  %c: close"), options_button(PLATFORM_PAD_A), last, options_button(PLATFORM_PAD_Z));
+		return hint;
+	}
+	if (SpellbookFlag)
+		what = "%c: ready  %c: close";
+	else if (CharFlag)
+		what = MyPlayer->_pStatPts > 0 ? "%c: add a point  %c: close" : nullptr;
+	else if (QuestLogIsOpen)
+		what = "%c: read  %c: close";
+	else
+		return "";
+	if (what == nullptr)
+		std::snprintf(hint, sizeof(hint), language_text("%c: close"), last);
+	else
+		std::snprintf(hint, sizeof(hint), language_text(what), options_button(PLATFORM_PAD_A), last);
+	return hint;
 }
 
 uint32_t BeltSignature()
@@ -913,104 +967,85 @@ uint32_t InfoSignature()
 	hash.add(trigflag);
 	hash.add(SpellSelectFlag);
 	hash.add(MyPlayer->HoldItem);
+	hash.add(AutomapActive);
 	return hash.value;
 }
 
-/* The one of MarkedAreas that the pause is on, from 1; 0, none. */
-uint32_t MarkedNow()
-{
-	return PauseMode != 0 && !options_opened() && !AutomapActive && PauseChoice >= PauseCharacter ? PauseChoice - PauseCharacter + 1u : 0;
-}
-
-ui_box MarkBox(uint32_t marked)
-{
-	const ui_box &area = MarkedAreas[marked - 1];
-	return { area.x - MarkGap, area.y - MarkGap, area.w + 2 * MarkGap, area.h + 2 * MarkGap };
-}
-
-uint32_t BottomDraw(uint8_t *dots, const uint8_t *panel, const CursorWanted &cursor, bool cursorMoved)
+uint32_t HudDraw(uint8_t *dots, const CursorWanted &cursor, bool cursorMoved)
 {
 	Touched touched;
-	const bool all = Bottom.panel != panel;
-	Bottom.panel = panel;
-	SurfaceSet(PanelDots, panel, UI_WIDTH, UI_BOTTOM_H);
+	const bool all = !Hud.drawn;
+	Hud.drawn = true;
 
-	const uint32_t life = LifeSignature(), mana = ManaSignature(), belt = BeltSignature(), spell = SpellSignature();
+	const uint32_t life = LifeNow(), mana = ManaNow(), belt = BeltSignature(), spell = SpellSignature();
 	if (SpellSelectFlag)
 		InfoString = SpellListInfo.str().empty() ? StringOrView {} : StringOrView { std::string_view(SpellListInfo.str()) };
 	const uint32_t info = InfoSignature();
-	const bool infoChanged = info != Bottom.info && info != Bottom.infoAfter;
+	const bool infoChanged = info != Hud.info && info != Hud.infoAfter;
+	const char *const hint = HintNow();
+	Hash hintHash;
+	hintHash.add(std::string_view(hint));
 
 	if (cursorMoved && Cursor.hash != 0 && Cursor.bottom)
 		touched.add(Cursor.box);
 	if (all) {
-		constexpr ui_box Whole = { 0, 0, UI_WIDTH, UI_BOTTOM_H };
-		BottomRestore(dots, panel, Whole);
+		constexpr ui_box Whole = { 0, 0, UI_WIDTH, UI_HUD_H };
+		Clear(dots, Whole);
 		touched.add(Whole);
 		std::memset(CellHash, 0, sizeof(CellHash));
 	}
 
-	const Surface out = BottomSurface();
-	/* The info box's rectangle takes one column of the mana globe with it: that column is put back. */
+	const Surface out = HudSurface();
 	if (all || infoChanged) {
-		uint8_t column[InfoArea.h];
-		for (int y = 0; y < InfoArea.h; y++)
-			column[y] = dots[(InfoArea.y + y) * UI_WIDTH + ManaArea.x];
-		DrawInfoBox(out);
-		for (int y = 0; y < InfoArea.h; y++)
-			dots[(InfoArea.y + y) * UI_WIDTH + ManaArea.x] = column[y];
-		Bottom.info = info;
-		Bottom.infoAfter = InfoSignature();
+		Clear(dots, InfoArea);
+		if (!AutomapActive)
+			DrawInfoBox(out);
+		Hud.info = info;
+		Hud.infoAfter = InfoSignature();
 		touched.add(InfoArea);
 	}
-	if (all || life != Bottom.life) {
-		Flask(dots, true);
+	if (all || life != Hud.life) {
+		Bar(out, LifeArea, life, PAL16_RED);
 		touched.add(LifeArea);
 	}
-	if (all || mana != Bottom.mana) {
-		Flask(dots, false);
+	if (all || mana != Hud.mana) {
+		Bar(out, ManaArea, mana, PAL16_BLUE);
 		touched.add(ManaArea);
 	}
-	if (all || belt != Bottom.belt) {
-		DrawInvBelt(out);
+	/* The original's code draws the belt and the spell at its panel's places. */
+	if (all || belt != Hud.belt) {
+		DrawInvBelt(HudSurface(BeltShift));
 		touched.add(BeltArea);
 	}
-	const uint32_t marked = MarkedNow();
-	const bool markChanged = all || marked != Bottom.marked;
-	if (markChanged && !all && Bottom.marked != 0) {
-		const ui_box box = MarkBox(Bottom.marked);
-		BottomRestore(dots, panel, box);
-		touched.add(box);
-	}
-	if (all || spell != Bottom.spell || (markChanged && Bottom.marked == PauseSpell - PauseCharacter + 1u)) {
-		BottomRestore(dots, panel, SpellArea);
-		DrawSpell(out);
+	if (all || spell != Hud.spell) {
+		Clear(dots, SpellArea);
+		DrawSpell(HudSurface(SpellShift));
 		touched.add(SpellArea);
 	}
-	if (marked != 0 && (markChanged || spell != Bottom.spell)) {
-		const ui_box box = MarkBox(marked);
-		UnsafeDrawBorder2px(out, { { box.x, BottomTop + box.y }, { box.w, box.h } }, PAL16_YELLOW + 2);
-		touched.add(box);
+	if (all || hintHash.value != Hud.hint) {
+		Clear(dots, HintArea);
+		DrawString(out, hint, { { HintArea.x + 1, HintArea.y + 1 }, { HintArea.w - 2, HintArea.h - 2 } },
+		    { .flags = UiFlags::ColorWhite | UiFlags::Outlined | UiFlags::KerningFitSpacing });
+		touched.add(HintArea);
 	}
-	Bottom.marked = marked;
-	Bottom.life = life;
-	Bottom.mana = mana;
-	Bottom.belt = belt;
-	Bottom.spell = spell;
-
+	Hud.life = life;
+	Hud.mana = mana;
+	Hud.belt = belt;
+	Hud.spell = spell;
+	Hud.hint = hintHash.value;
 	if (cursor.hash != 0 && cursor.bottom) {
-		CursorCopy(dots, cursor.box, UI_BOTTOM_H, false);
+		CursorCopy(dots, cursor.box, UI_HUD_H, false);
 		CursorDraw(cursor);
 		if (cursorMoved)
 			touched.add(cursor.box);
 	}
 
 	Area changed;
-	std::memset(ui_bottom_cells, 0, sizeof(ui_bottom_cells));
+	std::memset(ui_hud_cells, 0, sizeof(ui_hud_cells));
 	for (int i = 0; i < touched.count; i++)
 		CellsCheck(dots, touched.list[i], changed);
-	ui_bottom_box = changed.box(UI_BOTTOM_H);
-	return ui_bottom_box.w != 0 ? UI_BOTTOM : 0;
+	ui_hud_box = changed.box(UI_HUD_H);
+	return ui_hud_box.w != 0 ? UI_HUD : 0;
 }
 
 } // namespace
@@ -1020,6 +1055,14 @@ uint32_t BottomDraw(uint8_t *dots, const uint8_t *panel, const CursorWanted &cur
 const uint8_t *ui_file(std::string_view path, size_t *size)
 {
 	return Find(path, size);
+}
+
+/* In the middle of the belt's rows, and what doesn't fit in them goes up: the window's last rows are the last to be covered. */
+Rectangle ui_info_box(int height)
+{
+	const int bottom = BeltArea.y + BeltArea.h;
+	const int top = height <= BeltArea.h ? BeltArea.y + (BeltArea.h - height) / 2 : std::max(1, bottom - height);
+	return { { InfoArea.x + 1, top }, { InfoArea.w - 2, height } };
 }
 
 ClxSprite ui_item_sprite(int cursId)
@@ -1195,12 +1238,11 @@ extern "C" void ui_start(const uint8_t *assets)
 	ui_black = black != nullptr ? black[0] : 0;
 	ui_dark = black != nullptr ? black[1] : 0;
 
-	SurfaceSet(BottomDots, nullptr, UI_WIDTH, UI_BOTTOM_H);
-	SurfaceSet(PanelDots, ui_panel(), UI_WIDTH, UI_BOTTOM_H);
+	SurfaceSet(HudDots, nullptr, UI_WIDTH, UI_HUD_H);
+	/* DrawInvBelt takes its strip from the panel's picture, by its place there: only that one is behind it. */
+	SurfaceSet(PanelDots, Find("belt", nullptr) - BeltY * BeltWidth - BeltX, UI_WIDTH, 144);
+	PanelDots.pitch = BeltWidth;
 	BottomBuffer.emplace(SDLSurfaceUniquePtr { &PanelDots });
-	SurfaceSet(BulbDots, Scratch, BulbSize, BulbSize);
-	pLifeBuff.emplace(SDLSurfaceUniquePtr { &BulbDots });
-	pManaBuff.emplace(SDLSurfaceUniquePtr { &BulbDots });
 
 	/* All of these are read where they are (engine/load_clx.cpp). */
 	pChrButtons = LoadClx("data\\charbut.clx");
@@ -1215,52 +1257,89 @@ extern "C" void ui_start(const uint8_t *assets)
 		std::memcpy(InfravisionTable.data(), infra, InfravisionTable.size());
 }
 
-extern "C" const uint8_t *ui_panel(void)
-{
-	return Find("panel", nullptr);
-}
-
 /* The window's dots are all 0 again, whatever was open: it is drawn anew. */
 extern "C" void ui_window_lost(void)
 {
 	Window = {};
+	Tabs = ~0u;
+	Line.drawn = false;
 	if (!Cursor.bottom)
 		Cursor = {};
 }
 
-/* The words on the panel's six buttons are painted: each language's are put on it, and everything is drawn again. */
-static void LanguageCheck(uint8_t *panel)
+static int SectionShown()
 {
-	static int shown;	/* the panel comes with the original's, in English */
-	const int now = language_spanish() ? 1 : 0;
-
-	if (now == shown)
-		return;
-	shown = now;
-
-	const uint8_t *from = Find(now != 0 ? "buttons/es" : "buttons/en", nullptr);
-	if (from == nullptr)
-		return;
-	const int count = from[0], width = from[1], height = from[2];
-	const uint8_t *const places = from + 4;
-	from = places + count * 4;
-	for (int i = 0; i < count; i++) {
-		const uint8_t *const place = places + i * 4;
-		uint8_t *to = panel + (place[2] << 8 | place[3]) * UI_WIDTH + (place[0] << 8 | place[1]);
-		for (int y = 0; y < height; y++, from += width, to += UI_WIDTH)
-			std::memcpy(to, from, width);
-	}
-	Bottom.panel = nullptr;
-	Window.over = ~0u;
+	return PauseListed() ? -1 : SectionNow();
 }
 
-extern "C" uint32_t ui_draw(uint8_t *window, uint8_t *bottom, const uint8_t *panel)
+/* What is open, by its section, in the language it is in; 0, nothing. */
+static uint32_t TabsNow()
+{
+	const int section = SectionShown();
+	return section < 0 ? 0 : 1u + static_cast<uint32_t>(section) + (language_spanish() ? 16u : 0u);
+}
+
+extern "C" bool ui_tabs_shown(void)
+{
+	return SectionShown() >= 0;
+}
+
+/* The sections in the order that the two buttons at the ends go through them; the open one is the one that is lit. */
+extern "C" void ui_tabs_draw(uint8_t *dots)
+{
+	constexpr int Left = 40, Pitch = 112, Width = 108;
+	SDL_Surface surface = {};
+	const int section = SectionNow();
+	const auto text = [](const Surface &out, std::string_view words, int x, int width, UiFlags flags) {
+		DrawString(out, words, { { x, 0 }, { width, UI_TABS_H } }, { .flags = flags | UiFlags::AlignCenter | UiFlags::VerticalCenter | UiFlags::KerningFitSpacing });
+	};
+
+	std::memset(ui_tabs_cells, 0, sizeof(ui_tabs_cells));
+	/* Whole cells: what is in them is drawn from nothing, and sent. */
+	const auto part = [dots](int x, int width) {
+		Clear(dots, { x, 0, width, UI_TABS_H });
+		for (auto &row : ui_tabs_cells) {
+			for (int cell = x / 8; cell < (x + width) / 8; cell++)
+				row[cell >> 5] |= 1u << (cell & 31);
+		}
+	};
+	SurfaceSet(surface, dots, UI_WIDTH, UI_TABS_H);
+	const Surface out(&surface);
+	const char ends[] = { section == SectionMap ? 'L' : options_button(PLATFORM_PAD_L), section == SectionMap ? 'R' : options_button(PLATFORM_PAD_R) };
+	const bool all = !Line.drawn || Line.spanish != language_spanish();
+	for (int i = 0; i < 2; i++) {
+		if (!all && ends[i] == Line.ends[i])
+			continue;
+		const int x = i == 0 ? 16 : Left + SectionCount * Pitch;
+		part(x, 24);
+		text(out, std::string_view(&ends[i], 1), x + i * 4, 20, UiFlags::ColorWhite | UiFlags::Outlined);
+	}
+	for (int i = 0; i < SectionCount; i++) {
+		const int x = Left + i * Pitch;
+		const bool open = i == section;
+		if (!all && open == (i == Line.section))
+			continue;
+		part(x, Pitch);
+		FillRect(out, x, 0, Width, UI_TABS_H, ui_black);
+		FillRect(out, x + 2, 2, Width - 4, UI_TABS_H - 4, open ? PAL16_YELLOW + 11 : ui_black);
+		UnsafeDrawBorder2px(out, { { x, 0 }, { Width, UI_TABS_H } }, PAL16_YELLOW + (open ? 2 : 12));
+		text(out, language_text(SectionNames[i]), x + 4, Width - 8, open ? UiFlags::ColorWhite : UiFlags::ColorGold);
+	}
+	Line = { true, language_spanish(), section, { ends[0], ends[1] } };
+}
+
+extern "C" uint32_t ui_draw(uint8_t *window, uint8_t *hud)
 {
 	uint32_t drawn = 0;
-	/* UI.BIN is in the cartridge's memory, which can be written. */
-	LanguageCheck(const_cast<uint8_t *>(panel));
+	/* Everything has words. */
+	static bool spanish;
+	if (spanish != language_spanish()) {
+		spanish = !spanish;
+		Hud.drawn = false;
+		Window.over = ~0u;
+	}
 	SurfaceSet(WindowDots, window, UI_WIDTH, UI_WINDOW_H);
-	SurfaceSet(BottomDots, bottom, UI_WIDTH, UI_BOTTOM_H);
+	SurfaceSet(HudDots, hud, UI_WIDTH, UI_HUD_H);
 
 	const CursorWanted cursor = CursorNow();
 	const uint32_t left = LeftSignature(), right = RightSignature(), over = OverSignature();
@@ -1278,7 +1357,7 @@ extern "C" uint32_t ui_draw(uint8_t *window, uint8_t *bottom, const uint8_t *pan
 	/* The cursor lies on top of everything: it is lifted off before anything is drawn, and laid down again after. */
 	if (Cursor.hash != 0) {
 		if (Cursor.bottom)
-			CursorCopy(bottom, Cursor.box, UI_BOTTOM_H, true);
+			CursorCopy(hud, Cursor.box, UI_HUD_H, true);
 		else
 			CursorCopy(window, Cursor.box, UI_WINDOW_H, true);
 	}
@@ -1323,7 +1402,11 @@ extern "C" uint32_t ui_draw(uint8_t *window, uint8_t *bottom, const uint8_t *pan
 			DrawScroll();
 	}
 
-	const uint32_t bottomDrawn = BottomDraw(bottom, panel, cursor, cursorMoved);
+	drawn |= HudDraw(hud, cursor, cursorMoved);
+	if (const uint32_t tabs = TabsNow(); tabs != Tabs) {
+		Tabs = tabs;
+		drawn |= UI_TABS;
+	}
 
 	Area area = Window.area;
 	if (cursor.hash != 0 && !cursor.bottom) {
@@ -1341,7 +1424,7 @@ extern "C" uint32_t ui_draw(uint8_t *window, uint8_t *bottom, const uint8_t *pan
 	Window.over = over;
 	Window.scroll = scroll;
 	ui_window_box = Window.box;
-	drawn |= bottomDrawn;
+
 
 	Cursor = { cursor.hash, cursor.box, cursor.bottom };
 	return drawn;

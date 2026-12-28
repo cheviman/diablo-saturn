@@ -43,6 +43,8 @@ bool options_press(uint32_t pressed);
 /* As START in the pause, which closes it from anywhere. */
 void options_close(void);
 bool options_opened(void);
+/* The letter of the button that does what platform.h's `button`, one of A to R, does at first. */
+char options_button(uint32_t button);
 const options_page_t *options_page(void);
 /* Whether the last ones that had to be kept weren't. */
 bool options_lost(void);

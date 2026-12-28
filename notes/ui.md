@@ -1,13 +1,14 @@
 # The interface
 
-`game/ui.cpp` draws DevilutionX's panels on two 8 bit surfaces (dot 0 transparent, pitch 640): the window (640 x 352, the top of
-the original 640 x 480 screen) and the bottom (640 x 144, its last rows). It reads the game and draws; `game/ui.h` is what it offers.
+`game/ui.cpp` draws DevilutionX's panels on 8 bit surfaces (dot 0 transparent, pitch 640): the window (640 x 352, the top of
+the original 640 x 480 screen), and this port's own HUD (640 x 56) and sections' line (640 x 24) in place of the original's panel. It reads the game and draws; `game/ui.h` is what it offers.
 
 ## What draws what
 
 | What | Code | Redrawn when |
 | --- | --- | --- |
-| Panel, globes, belt, spell icon, info box | DevilutionX's `DrawFlask*`, `DrawInvBelt`, `DrawSpell`, `DrawInfoBox` over `panel` | that part's value changes; `ui_bottom_box` and `ui_bottom_cells` say which cells changed |
+| HUD: life and mana, belt, spell, words, buttons' hint | `Bar`, DevilutionX's `DrawInvBelt`, `DrawSpell` and `DrawInfoBox` moved there, `HintNow` | that part's value changes; `ui_hud_box` and `ui_hud_cells` say which cells changed |
+| The sections, the open one lit | `ui_tabs_draw` | another one opens, or the language changes |
 | Character, quest log (left), inventory, spell book (right) | `DrawChr`, `DrawQuestLog`, `DrawInv`, `DrawSpellBook` over an unpacked background | that half's state changes |
 | Shop and townsfolk text, quest text, messages, spell list, unique item's box, level up, durability, death, pause | `DrawSText`, `DrawQText`, `DrawDiabloMsg`, `DrawSpellList`, ... | any of them changes (then the whole window) |
 | Quest text scrolling | its eight lines over black | each dot of scroll |
@@ -20,7 +21,7 @@ The shop's selector stars don't spin. The death's words are ours ("Press START t
 
 - `ui_start(UI.BIN)` right after the tables are read and **before the game is made**: the game measures item names with the panel's
   font (`StringInPanel`), so the font has to be there.
-- `ui_draw(window, bottom, ui_panel())` whenever the screen may have changed. Both buffers keep their dots between calls.
+- `ui_draw(window, hud)` whenever the screen may have changed. Both buffers keep their dots between calls.
 - The quest text no longer closes itself from the drawing: when `ui_qtext_done()`, set `qtextflag = false`.
 
 ## Build
@@ -39,9 +40,8 @@ Pictures: run `ui_pc` with `UI_BLOCK`, `UI_PAL`, `UI_SHOTS`, `UI_SCRIPT=tests/ui
 The pause and its options: the same with `UI_SCRIPT=tests/ui/options.txt`, `tests/ui/options-pad.txt` and 130 ticks; the language is changed
 in it, after the second picture.
 
-In Spanish: the same with `SPANISH=data/disc/SPANISH.BIN`, which is also what the console's setting is then. What is painted in the original's
-art is only the words of the panel's six buttons: UI.BIN has them twice, the Spanish ones made as DevilutionX makes its own, and `game/ui.cpp`
-copies the language's into the panel. The character's words are written over its boxes as the window is drawn.
+In Spanish: the same with `SPANISH=data/disc/SPANISH.BIN`, which is also what the console's setting is then. No word is
+painted in the art. The character's words are written over its boxes as the window is drawn.
 
 ## Missing
 
@@ -52,7 +52,7 @@ copies the language's into the panel. The character's words are written over its
 
 ## Memory (PC build, x86-64, -O1; the SH-2's numbers are not measured)
 
-- UI.BIN: 393,648 bytes in memory for the whole game, over the 350 KB aimed at. `panel` 92,160, items 70,035, the four side
+- UI.BIN: 352,192 bytes in memory for the whole game. `belt` 6,496, items 70,035, the four side
   backgrounds 97,952, icons 49,523, fonts and their colours about 41,000.
 - Heap: the sprites are read in place. The draws left at most 128 bytes; a run with drawing and one without ended 176 bytes apart.
 - Static: 19.5 KB in `ui.o` (scratch 8,192; cell hashes 5,760; under the cursor 4,988). `clx_render.cpp`'s outline cache is 8,216

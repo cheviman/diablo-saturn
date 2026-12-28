@@ -52,6 +52,8 @@ text = change(text, "		LoadFileInMem(ColorTranslations[color], *ColorTranslation
 			LoadFileInMem(ColorTranslations[color], *ColorTranslationsData[color]);
 """)
 text = change(text, "void UnloadFonts()\n{\n	Fonts.clear();\n}\n", "void UnloadFonts()\n{\n	/* The fonts are UI.BIN's: freeing them would free that. */\n}\n")
+# An outline of 0 would be a clear one: the planes' 0 is what is behind.
+text = change(text, "		ClxDrawOutlineSkipColorZero(out, 0, { position.x, position.y + glyph.height() - 1 }, glyph);\n", "		ClxDrawOutlineSkipColorZero(out, ui_black, { position.x, position.y + glyph.height() - 1 }, glyph);\n")
 put("engine/render/text_render.cpp", text)
 
 # The icons are kept compressed, as dots: ui.cpp draws them.

@@ -54,10 +54,10 @@ constexpr int KindsMost = 16;
 constexpr int CorpsesMost = 24;
 constexpr uint8_t LightDark = 15;
 
-/* Where a thing's tile may be from the view's middle for some of it to be seen: half the view, and a picture's largest reach. */
+/* Where a thing's tile may be from the view's middle for some of it to be seen: the view's edge, and a picture's largest reach. */
 constexpr int ReachX = 320 + 64 + 32;
-constexpr int ReachUp = 160 + 48;
-constexpr int ReachDown = 160 + 96;
+constexpr int ReachUp = 208 + 48;
+constexpr int ReachDown = 240 + 96;
 
 /* The numbers the view knows each one by. */
 constexpr unsigned NumberMonsters = 1;
@@ -485,20 +485,31 @@ void FrameStart()
 }
 
 #ifdef DIABLO_UI
-/* What the panel's plane shows, and the ones that changed go to it. */
-alignas(4) uint8_t PanelDots[UI_WIDTH * UI_BOTTOM_H];
+/* What the HUD's plane shows, and the parts that changed go to it. */
+alignas(4) uint8_t HudDots[UI_WIDTH * UI_HUD_H];
+static_assert(UI_HUD_H == VIEW_HUD_HEIGHT && UI_TABS_H == VIEW_TABS_HEIGHT);
 
 void PanelsDraw(bool all)
 {
 	platform_time_start();
-	const uint32_t drawn = ui_draw(view_window_dots(), PanelDots, ui_panel());
+	const uint32_t drawn = ui_draw(view_window_dots(), HudDots);
+	const bool tabs = ui_tabs_shown();
 	if (all) {
-		uint32_t cells[VIEW_PANEL_ROWS][3];
+		uint32_t cells[UI_HUD_H / 8][3];
 		std::memset(cells, 0xFF, sizeof(cells));
-		view_panel_put(PanelDots, cells);
-	} else if ((drawn & UI_BOTTOM) != 0) {
-		view_panel_put(PanelDots, ui_bottom_cells);
+		view_hud_put(HudDots, cells);
+	} else if ((drawn & UI_HUD) != 0) {
+		view_hud_put(HudDots, ui_hud_cells);
 	}
+	if ((drawn & UI_TABS) != 0 && tabs) {
+		uint8_t *const dots = static_cast<uint8_t *>(std::malloc(UI_WIDTH * UI_TABS_H));
+		if (dots != nullptr) {
+			ui_tabs_draw(dots);
+			view_tabs_put(dots, ui_tabs_cells);
+			std::free(dots);
+		}
+	}
+	view_over_set(tabs, true);
 	view_window_set(ui_window_box.x, ui_window_box.y, ui_window_box.w, ui_window_box.h);
 	const uint32_t us = platform_time_us();
 	if (us > PanelsLong)
@@ -684,8 +695,10 @@ static void LevelLeave()
 	Open = false;
 	view_stop();
 	for (unsigned kind = 0; kind < KindCount; kind++) {
+		/* Kinds of one folder have one art, and the last of them frees it: ArtFree clears its own kind's, so the ones before no longer
+		 * say what they had. Looking back at those freed it twice, and the next level's load ran over the heap. */
 		bool shared = false;
-		for (unsigned i = 0; i < kind; i++)
+		for (unsigned i = kind + 1; i < KindCount; i++)
 			shared = shared || Kinds[i].art.dots == Kinds[kind].art.dots;
 		if (Kinds[kind].table != view_lights())
 			std::free(const_cast<uint8_t *>(Kinds[kind].table));
@@ -941,5 +954,5 @@ void logic_scene_end(void)
 		    static_cast<unsigned long>(f.times[i].count != 0 ? f.times[i].sum / f.times[i].count : 0), static_cast<unsigned long>(f.times[i].worst));
 	std::snprintf(text, sizeof(text), "%2lu.%lu frames a second, %2lu things", static_cast<unsigned long>(f.frames * 60 / fields),
 	    static_cast<unsigned long>(f.frames * 600 / fields % 10), static_cast<unsigned long>(f.things / frames));
-	view_text(23, 9, text);
+	view_text(23, 3, text);
 }

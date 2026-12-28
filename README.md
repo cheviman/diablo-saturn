@@ -11,12 +11,13 @@ terms go with every copy; `patches/` is what is changed of its files.
 
 ## How the picture is made
 
-- **Floor and walls:** NBG0, 8x8 cells of 256 colours, a ring of 704x352 dots in VRAM-A. Only the 32x16 parts that come in at an
+- **Floor and walls:** NBG0, 8x8 cells of 256 colours, a ring of 704x480 dots in A0, A1 and part of B0, for
+  the whole 640x448 screen. Only the 32x16 parts that come in at an
   edge are drawn, before the view reaches them.
 - **Light:** a cell's palette, one of 8, is its light level. A change writes names, not dots.
 - **Characters:** VDP1 sprites. The CPU takes each frame out of its CL2 through the light's table and cuts it by the walls in
   front. Both SH-2 share them. A picture changes 20 times a second, the game's rate; the scroll goes at 60.
-- **Panel:** NBG1, the original art at its size.
+- **Windows and HUD:** VDP1 sprites over the rest. There is no panel under the game: it is made for a mouse.
 
 ## Measured
 
@@ -93,7 +94,7 @@ Memory left: 33 KB of high work RAM with a stack of 40 KB (the hero's setup need
 
 ## The played game
 
-The `play` disc (`logic/play.cpp`): title, town with its people and shops, levels 1 and 2, the panel and the windows, sound, music from CD
+The `play` disc (`logic/play.cpp`): title, town with its people and shops, levels 1 and 2, the HUD and the windows, sound, music from CD
 tracks, and the hero kept in the console's internal memory (1,568 bytes: the hero, the quests and the levels' seeds, on coming into the
 town and on the pause; a level begins anew after a load).
 
@@ -120,18 +121,24 @@ The buttons as they are at first; the options change them:
 | B | opens doors and chests, picks up; in a shop, goes back |
 | C | casts the spell that is chosen |
 | X / Y | drinks a life / mana potion of the belt |
-| Z / R | inventory / character |
-| L + Z, L + R, L + C | quests, spell book, spell to use |
+| Z | inventory |
+| R | the ready spell and the one of before, one for the other |
+| L | hits without a step while it is held |
+| L + R, L + Z, L + C | spell book, quests, spell to use |
+| With a window open: L / R | the section before / after: inventory, character, spells, quests, map |
+| B, and Z in the inventory | closes it |
 | START | pause; after dying, back to the town |
 
-In the pause the cross goes from its lines to the panel's six buttons, left and right, and to the spell under them: the one it is on has a
-frame, A opens it and the game goes on. MAP is a page of the pause: the original's automap, moved with the cross and closed with B.
+The game takes the whole screen. Over it, at the bottom: the ready spell, life and mana, the belt, and what the hero has in front. One window is
+open at a time, under a line with the five sections where the open one is lit; what its buttons do is said over the belt, which is seen
+with the inventory too, by the letters that the player has given them. The pause is one list: the game, the five sections and the options.
+The map is a page of the pause: the original's automap, moved with the cross and closed with B.
 Drawing the map takes 0.27 s in level 1, so it moves in steps, and a sound effect can be cut by it.
 
 - **What asked for a mouse** goes by the pad: in the spell book the cross moves a frame from spell to spell and A makes that one the ready
   spell; telekinesis goes to the nearest lit item or object within 8 steps that the hero sees, or to the monster in front; a scroll with a
   target becomes the ready spell. Gold is picked up and the belt filled again by themselves, and the options turn both off.
-  `tests/play/actions.sh` plays each of these on the PC.
+  `tests/play/actions.sh` plays each of these on the PC. A Saturn mouse isn't read (https://github.com/cheviman/diablo-saturn/issues/5).
 
 - **The pause doesn't blink:** the VDP1 shows the window out of the memory it is drawn in, and one that was cleared and drawn anew at
   every step lost its lines for two fields. A step draws only the lines that change, 32 rows at a time in other memory
@@ -139,7 +146,7 @@ Drawing the map takes 0.27 s in level 1, so it moves in steps, and a sound effec
 
 - **The control:** a disc made with `-DPLAY_SAY=ON` says each change of the pad with its tick and a sum of the game's state every 100 ticks, into its own memory (`logic/said.h`:
   the serial port hung it in Mednafen, https://github.com/cheviman/saturn-fullset/issues/1117). The PC plays that same
-  text (`tests/play/replay.sh`) and has to give the same sums: the picture, the panel and the sound may change nothing.
+  text (`tests/play/replay.sh`) and has to give the same sums: the picture, the HUD and the sound may change nothing.
 - **Memory:** level 1 with all of the shareware's kinds is 4.7 MB as packed, and the cartridge has 4. The tiles, the objects and the
   monsters' animations that a level can't use are cut out as they are loaded: 3,969,024 bytes in the first run.
 - **Loading** shows the original's pictures and bar (`tools/packcut.py`), in the VDP1's memory, with none of the work RAM.
@@ -152,21 +159,22 @@ Drawing the map takes 0.27 s in level 1, so it moves in steps, and a sound effec
 |---|---|---|
 | The logic over 6,000 ticks of a recorded game | the 60 sums the same after each change | level 1 as made gives the PC's sum |
 | Level 1 in the 4 MB cartridge | by arithmetic (`tools/room.py`) | loads, 88 KB of heap left with the Spanish texts in it |
-| Panel, inventory, character, spell book, shop, pause | looked at, 15 screens | by pad, looked at |
+| HUD, inventory, character, spell book, shop, pause | looked at, 15 screens | by pad, looked at |
 | Wearing an item | by pad, looked at | by pad, looked at; the game stops 0.9 s for the hero's other pictures |
-| From the town by the cathedral to levels 1 and 2 and back, 1,500 ticks | 15 sums | the same 15; 146 to 150 frames in 5 s |
-| A fight on level 2 with some 10 monsters around, death, back to the town, 1,500 ticks | 15 sums | the same 15; 139 to 149 frames in 5 s |
+| From the town by the cathedral to levels 1 and 2 and back, 1,500 ticks | 15 sums | the same 15; 134 to 150 frames in 5 s (146 to 150 with the old panel) |
+| A fight on level 2 with some 10 monsters around, death, back to the town, 1,500 ticks | 15 sums | the same 15; 138 to 150 frames in 5 s (141 to 150 with the old panel) |
 | Stairs, items on the floor, arrows, potions, "You have died" | - | looked at |
 | Title, saving, the console off and on, CONTINUE | the save loads back the same | the hero of before, in the town |
 | The start's notices: no cartridge, the memory full, not formatted, a damaged saved game | - | looked at; A goes on to the title |
 | The options: language, volumes and buttons, in the title and in the pause | by pad, looked at | the same after the console off and on; on level 1 C drinks the potion it was given |
-| The spell book, telekinesis and gold by the pad (`tests/play/actions.sh`) | 15 checks | not looked at |
+| The spell book, telekinesis, gold, scrolls, the sections and the pause by the pad (`tests/play/actions.sh`, `tests/play/drive-actions.sh`) | 33 checks | the same 33, played by the disc, and looked at |
 | In Spanish | the five recorded games, the same sums; every window and shop, a speech | title, notices, shop, windows and pause looked at. The shareware has no quests and nobody talks in it, so its speeches are seen on the PC alone |
 | Sound by itself (`tests/sound`, `notes/sound.md`) | - | 28 sounds, music, volume and sides against the originals |
 | Sound in that fight (`tests/sound/game.py`): 347 sounds asked for, of 25 kinds | - | 333 at the moment they were asked for (the control: 111); the other 14 each have another sound on top |
 
-- **The windows** are drawn into the VDP1's memory in one go: the inventory takes 215 ms, the character 141, the spell book 104, a shop
-  34 to 80, and closing one some 16. The game waits meanwhile: the inventory costs it some 10 fields.
+- **The windows** are drawn into the VDP1's memory in one go, and the one there was is cleared: the inventory takes 277 ms, the character 236,
+  the spell book 132, the quests 113 to 142, the map 330, a shop 34 to 80, and closing one some 17. The game waits meanwhile: the
+  inventory costs it some 14 fields.
 - **A level loads** in some 15 s, most of it the CD's: 2.6 to 3.7 MB are read.
 - **The music goes on after a read of the disc**: the hero's other weapon is another file, and the track plays again from where the read cut
   it, after 0.6 s without music (`tests/sound/goes_on.py`, `notes/sound.md`). Dying no longer reads.
@@ -243,7 +251,7 @@ The played game, after the above:
 Its control, in WSL, and its runs in the emulator, whose text goes to the first:
 
 	wsl -e sh tests/play/replay.sh
-	sh tests/play/drive-pad.sh	(also drive-save.sh, drive-walk.sh, drive-hunt.sh, drive-start.sh, drive-options.sh, drive-changed.sh, drive-spanish.sh)
+	sh tests/play/drive-pad.sh	(also drive-actions.sh, drive-save.sh, drive-walk.sh, drive-hunt.sh, drive-start.sh, drive-options.sh, drive-changed.sh, drive-spanish.sh)
 
 The picture:
 

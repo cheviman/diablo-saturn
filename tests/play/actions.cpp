@@ -1,8 +1,8 @@
 /**
  *    Name:         actions.cpp
  *    Description:  What the pad has to be able to do, done with its buttons alone in the PC's game (tests/play/actions.sh): the spell book's
- *                  spells, telekinesis, gold, and the scrolls that need a monster. It takes logic/bot.cpp's place, puts the things there, and
- *                  looks at what became of them.
+ *                  spells, telekinesis, gold, the scrolls that need a monster, the sections and the pause. It takes logic/bot.cpp's place, puts the things there, and
+ *                  looks at what became of them. A disc built with PLAY_ACTIONS=ON plays the same (tests/play/drive-actions.sh).
  *    Version:      0.1.0
  *    Created:      28-12-2026
  *    Author:       Sebastian Toyos
@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "automap.h"
 #include "control/control.hpp"
 #include "cursor.h"
 #include "inv.h"
@@ -19,13 +20,22 @@
 #include "levels/tile_properties.hpp"
 #include "monster.h"
 #include "options.h"
+#include "panels/quest_log.hpp"
 #include "panels/spell_book.hpp"
+#include "diablo.h"
 #include "player.h"
 #include "qol/stash.h"
 #include "spells.h"
 
 #include "pad.h"
 #include "platform.h"
+
+/* The disc has no output but the text in its memory. */
+#ifdef PLAY_ACTIONS
+#define Say platform_say
+#else
+#define Say std::printf
+#endif
 
 using namespace devilution;
 
@@ -35,7 +45,7 @@ int Bad;
 
 void Expect(const char *what, bool is)
 {
-	std::printf("%s %s\n", is ? "ok" : "FAILED", what);
+	Say("%s %s\n", is ? "ok" : "FAILED", what);
 	Bad += is ? 0 : 1;
 }
 
@@ -51,8 +61,9 @@ Point TileAt(int distance)
 				return at;
 		}
 	}
-	std::printf("FAILED no tile at %d\n", distance);
-	std::exit(1);
+	Say("FAILED no tile at %d\n", distance);
+	Bad++;
+	return from;
 }
 
 void GoldPut(Point at, int value)
@@ -76,6 +87,21 @@ void FloorClear()
 }
 
 
+void ScrollPut()
+{
+	for (size_t i = 0; i < AllItemsList.size(); i++) {
+		if (AllItemsList[i].iMiscId != IMISC_SCROLLT || AllItemsList[i].iSpell != SpellID::Lightning)
+			continue;
+		Item scroll;
+		InitializeItem(scroll, static_cast<_item_indexes>(i));
+		scroll._iStatFlag = true;
+		Expect("a scroll fits", AutoPlaceItemInInventory(*MyPlayer, scroll));
+		MyPlayer->CalcScrolls();
+		return;
+	}
+	Expect("there is a scroll of lightning", false);
+}
+
 int Gold() { return CalculateGold(*MyPlayer); }
 
 SpellID Ready() { return MyPlayer->_pRSpell; }
@@ -96,6 +122,8 @@ const Step Steps[] = {
 		 for (auto &column : dMonster)
 			 for (auto &one : column)
 				 one = 0;
+		 /* On in the disc and off on the PC, whose games are from before the helps. */
+		 GetOptions().Gameplay.autoGoldPickup.SetValue(false);
 		 FloorClear();
 		 for (const SpellID spell : { SpellID::Firebolt, SpellID::Healing, SpellID::Telekinesis }) {
 			 MyPlayer->_pMemSpells |= GetSpellBitmask(spell);
@@ -121,8 +149,14 @@ const Step Steps[] = {
 	{ 2, 0, nullptr, [] { Expect("another page, on its spell", SpellbookTab == 1 && SpellBookLine == 2); } },
 	{ 2, PLATFORM_PAD_A, nullptr, nullptr },
 	{ 2, 0, nullptr, [] { Expect("telekinesis is ready", Ready() == SpellID::Telekinesis); } },
-	{ 2, Book, nullptr, nullptr },
-	{ 3, 0, nullptr, [] { Expect("the book closes", !SpellbookFlag); } },
+	{ 2, PLATFORM_PAD_B, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("B closes the book, and nothing else", !SpellbookFlag && MyPlayer->_pmode == PM_STAND && MyPlayer->position.tile == Was); } },
+
+	/* The two last spells. */
+	{ 2, PLATFORM_PAD_R, nullptr, nullptr },
+	{ 2, 0, nullptr, [] { Expect("R goes back to the spell of before", Ready() == SpellID::Firebolt); } },
+	{ 2, PLATFORM_PAD_R, nullptr, nullptr },
+	{ 2, 0, nullptr, [] { Expect("and again to the other", Ready() == SpellID::Telekinesis); } },
 
 	/* Telekinesis. */
 	/* What falls can be taken once it lies there. */
@@ -153,11 +187,70 @@ const Step Steps[] = {
 	{ 3, 0, nullptr, [] { Expect("B on gold opens nothing", !DropGoldFlag && Gold() == Before); } },
 	{ 2, PLATFORM_PAD_Z, nullptr, nullptr },
 	{ 3, 0, nullptr, [] { Expect("the inventory closes", !invflag); } },
+
+	/* A scroll that needs a monster. */
+	{ 2, 0, [] { ScrollPut(); }, nullptr },
+	{ 2, PLATFORM_PAD_Z, nullptr, nullptr },
+	{ 3, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_B, [] { for (int i = 0; i < MyPlayer->_pNumInv; i++) if (MyPlayer->InvList[i].isScroll()) pcursinvitem = static_cast<int8_t>(INVITEM_INV_FIRST + i); }, nullptr },
+	{ 3, 0, nullptr, [] { Expect("B on a scroll of lightning makes it the ready spell", Ready() == SpellID::Lightning && MyPlayer->_pRSplType == SpellType::Scroll); } },
+
+	/* The sections, one at a time. */
+	{ 2, PLATFORM_PAD_Z, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("nothing is open", SectionNow() == -1); } },
+	{ 2, PLATFORM_PAD_Z, nullptr, nullptr },
+	{ 3, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_R, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("R goes from the inventory to the character", CharFlag && !invflag); } },
+	{ 2, PLATFORM_PAD_R, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("to the spells", SpellbookFlag && !CharFlag); } },
+	{ 2, PLATFORM_PAD_R, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("to the quests", QuestLogIsOpen && !SpellbookFlag); } },
+	{ 2, PLATFORM_PAD_R, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("to the map, with the game stopped", AutomapActive && PauseMode != 0 && !QuestLogIsOpen); } },
+	{ 2, PLATFORM_PAD_R, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("and round to the inventory, with it going on", invflag && !AutomapActive && PauseMode == 0); } },
+	{ 2, PLATFORM_PAD_L, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("L goes the other way", AutomapActive); } },
+	{ 2, PLATFORM_PAD_B, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("B closes the map and the game goes on", SectionNow() == -1 && PauseMode == 0); } },
+
+	/* The pause's list. */
+	{ 2, PLATFORM_PAD_START, nullptr, nullptr },
+	{ 2, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_DOWN, nullptr, nullptr },
+	{ 2, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_DOWN, nullptr, nullptr },
+	{ 2, 0, nullptr, [] { Expect("the pause's third line is the character", PauseMode != 0 && PauseChoice == PauseSections + SectionCharacter); } },
+	{ 2, PLATFORM_PAD_A, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("A opens it and the game goes on", CharFlag && PauseMode == 0); } },
+	{ 2, PLATFORM_PAD_START, nullptr, nullptr },
+	{ 2, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_DOWN, nullptr, nullptr },
+	{ 2, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_A, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("another one closes the one there was", invflag && !CharFlag); } },
+	{ 2, PLATFORM_PAD_START, nullptr, nullptr },
+	{ 2, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_UP, nullptr, nullptr },
+	{ 2, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_UP, nullptr, nullptr },
+	{ 2, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_A, nullptr, nullptr },
+	{ 2, 0, nullptr, [] { Expect("the map out of the pause", AutomapActive); } },
+	{ 2, PLATFORM_PAD_B, nullptr, nullptr },
+	{ 2, 0, nullptr, [] { Expect("goes back to it", !AutomapActive && PauseMode != 0); } },
+	{ 2, PLATFORM_PAD_START, nullptr, nullptr },
+	{ 2, 0, nullptr, [] { Expect("and START to the game", PauseMode == 0 && invflag); } },
 };
 
 } // namespace
 
+#ifdef PLAY_ACTIONS
+extern "C" uint32_t play_actions_pad(uint32_t)
+#else
 uint32_t bot_pad(uint32_t)
+#endif
 {
 	static size_t at;
 	static uint32_t ticks;
@@ -175,7 +268,15 @@ uint32_t bot_pad(uint32_t)
 		ticks = 0;
 		at++;
 	}
-	std::printf("%s\n", Bad == 0 ? "PASSED" : "BAD");
+#ifdef PLAY_ACTIONS
+	if (at == std::size(Steps)) {
+		at++;
+		Say("%s\n", Bad == 0 ? "PASSED" : "BAD");
+	}
+	return 0;
+#else
+	Say("%s\n", Bad == 0 ? "PASSED" : "BAD");
 	std::fflush(stdout);
 	std::_Exit(Bad == 0 ? 0 : 1);
+#endif
 }

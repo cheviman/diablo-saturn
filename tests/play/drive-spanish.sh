@@ -15,6 +15,6 @@ DISC=play py -3.14t -u tools/crash.py 1850 drive/e-nocart --smem 00000003 --cart
 }
 py -3.14t -u tools/drive.py - spanish r1850 t:D t:A r20 t:R t:B r40 t:U t:A k5 \
  p:UR k26 p: k40 p:UL k130 p: k140 p:A k145 p: k170 s:e08 k200 p:D k203 p: k230 p:A k233 p: k250 s:e09 k300 p:A k303 p: k330 p:A k333 p: k345 s:e10 \
- k350 p:B k353 p: k370 p:B k373 p: k385 p:Z k388 p: k396 s:e11 k400 p:W k403 p: k425 s:e12 k430 p:Z k433 p: k440 p:W k443 p: k450 p:QW k453 p: k470 s:e13 k480 p:QW k483 p: k500 s:e14 k510 p:QZ k513 p: k530 s:e16 k540 p:QZ k543 p: k560 p:S k563 p: r60 s:e15 > out/drive/spanish.log 2>&1
+ k350 p:B k353 p: k370 p:B k373 p: k385 p:Z k388 p: k396 s:e11 k400 p:W k403 p: k425 s:e12 k430 p:W k433 p: k470 s:e13 k480 p:W k483 p: k500 s:e14 k510 p:W k513 p: r60 s:e16 t:B r30 k540 k560 p:S k563 p: r60 s:e15 > out/drive/spanish.log 2>&1
 tail -n 3 out/drive/spanish.log | cut -c1-200
 grep -E "^options:|heap|no file" out/drive/spanish.txt

@@ -14,11 +14,19 @@ namespace devilution {
 /* platform.h's buttons: the ones held in this tick, and the ones that weren't in the last. */
 extern uint32_t PadHeld, PadPressed, PadReleased;
 
-/* What the pad is on in the pause: one of its lines, or what the main panel has to click on: its left column from the top, and its right one. */
+/* What L and R go through while one of them is open, one at a time. The map is a page of the pause. */
+enum section : int8_t { SectionInventory, SectionCharacter, SectionSpells, SectionQuests, SectionMap, SectionCount };
+constexpr const char *SectionNames[SectionCount] = { "Inventory", "Character", "Spells", "Quests", "Map" };
+/* The one that is open, or -1. */
+int SectionNow();
+
+/* What the pad is on in the pause, one line after the other: the sections are the ones above. */
 enum pause_choice : uint8_t {
-	PauseContinue, PauseOptions,
-	PauseCharacter, PauseQuests, PauseMap, PauseMenu,
-	PauseInventory, PauseSpells, PauseSpell
+	PauseContinue,
+	PauseSections,
+	PauseMap = PauseSections + SectionMap,
+	PauseOptions,
+	PauseCount
 };
 extern pause_choice PauseChoice;
 

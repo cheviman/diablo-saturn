@@ -29,7 +29,7 @@ constexpr unsigned Buttons = PLATFORM_PAD_BUTTONS;
 constexpr const char *ButtonNames[Buttons] = { "Button A", "Button B", "Button C", "Button X", "Button Y", "Button Z", "Button L", "Button R" };
 /* What logic/play.cpp does with each one, in the same order. */
 constexpr const char *ActionNames[Buttons] = { "Attack, talk", "Use, pick up", "Cast spell", "Healing potion", "Mana potion", "Inventory",
-	"Stand ground", "Character" };
+	"Stand ground", "Other spell" };
 constexpr const char *LanguageNames[] = { "English", "Español" };
 constexpr const char *Numbers[] = { "0", "1", "2", "3", "4", "5", "6", "7" };
 static_assert(SoundsVolumeMost + 1 == std::size(Numbers));
@@ -257,6 +257,15 @@ extern "C" bool options_press(uint32_t pressed)
 extern "C" bool options_opened(void)
 {
 	return Opened;
+}
+
+extern "C" char options_button(uint32_t button)
+{
+	for (unsigned i = 0; i < Buttons; i++) {
+		if (PLATFORM_PAD_A << Now.actions[i] == button)
+			return "ABCXYZLR"[i];
+	}
+	return '?';
 }
 
 extern "C" const options_page_t *options_page(void)

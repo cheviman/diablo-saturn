@@ -416,6 +416,11 @@ platform_pad(uint32_t tick)
 #if defined(LOGIC_PLAY) && !defined(LOGIC_QUIET)
 	play_tick = tick;
 #endif
+#ifdef PLAY_ACTIONS
+	extern uint32_t play_actions_pad(uint32_t tick);	/* tests/play/actions.cpp */
+
+	return play_actions_pad(tick);
+#endif
 	if (_pads != NULL) {
 		while (((_pads_at + 1) < _pads[1]) && (_pads[2 + ((_pads_at + 1) * 2)] <= tick)) {
 			_pads_at++;

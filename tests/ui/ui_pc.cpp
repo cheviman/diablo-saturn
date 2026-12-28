@@ -39,9 +39,11 @@ using namespace devilution;
 
 namespace {
 
-uint8_t WindowDots[UI_WIDTH * UI_WINDOW_H], BottomDots[UI_WIDTH * UI_BOTTOM_H];
+alignas(4) uint8_t WindowDots[UI_WIDTH * UI_WINDOW_H], BottomDots[UI_WIDTH * UI_HUD_H];
+/* The screen's rows where game/view.c puts each plane. */
+constexpr int ScreenRows = 448, TabsTop = 16, WindowTop = 40, HudTop = 380;
 /* What the other side would have on its screen, copied only by what ui_draw() says changed. */
-uint8_t WindowShown[UI_WIDTH * UI_WINDOW_H], BottomShown[UI_WIDTH * UI_BOTTOM_H];
+uint8_t WindowShown[UI_WIDTH * UI_WINDOW_H], BottomShown[UI_WIDTH * UI_HUD_H], TabsShown[UI_WIDTH * UI_TABS_H];
 std::vector<uint8_t> Block;
 uint8_t Palette[768];
 
@@ -136,12 +138,17 @@ void Shot(const char *name)
 	FILE *file = fopen(path.c_str(), "wb");
 	if (file == nullptr)
 		return;
-	fprintf(file, "P6\n640 480\n255\n");
-	for (int y = 0; y < 480; y++) {
+	fprintf(file, "P6\n640 %d\n255\n", ScreenRows);
+	for (int y = 0; y < ScreenRows; y++) {
 		for (int x = 0; x < 640; x++) {
-			uint8_t dot = y < 352 ? WindowShown[y * 640 + x] : 0;
-			if (y >= 336 && BottomShown[(y - 336) * 640 + x] != 0)
-				dot = BottomShown[(y - 336) * 640 + x];
+			const auto over = [&](const uint8_t *plane, int top, int rows, uint8_t under) {
+				const uint8_t one = y >= top && y < top + rows ? plane[(y - top) * 640 + x] : 0;
+				return one != 0 ? one : under;
+			};
+			uint8_t dot = over(WindowShown, WindowTop, UI_WINDOW_H, 0);
+			if (ui_tabs_shown())
+				dot = over(TabsShown, TabsTop, UI_TABS_H, dot);
+			dot = over(BottomShown, HudTop, UI_HUD_H, dot);
 			const uint8_t grey[3] = { 96, 96, 96 };
 			fwrite(dot != 0 ? &Palette[dot * 3] : grey, 1, 3, file);
 		}
@@ -248,7 +255,7 @@ void Frame()
 	if (Draw) {
 		const long before = Heap();
 		const auto from = std::chrono::steady_clock::now();
-		const uint32_t drawn = ui_draw(WindowDots, BottomDots, ui_panel());
+		const uint32_t drawn = ui_draw(WindowDots, BottomDots);
 		const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - from).count();
 		HeapDraw += Heap() - before;
 		HeapDrawMost = std::max(HeapDrawMost, HeapDraw);
@@ -257,10 +264,24 @@ void Frame()
 		Worst = std::max(Worst, us);
 		if (drawn != 0)
 			Changes++;
-		const ui_box w = ui_window_box, b = ui_bottom_box;
+		const ui_box w = ui_window_box, b = ui_hud_box;
 		if ((drawn & UI_WINDOW) != 0)
 			memcpy(WindowShown, WindowDots, sizeof(WindowShown));
-		if ((drawn & UI_BOTTOM) != 0) {
+		if ((drawn & UI_TABS) != 0 && ui_tabs_shown())
+		{
+			/* Only the cells it names go to the picture, as on the console: what it wrote out of them is seen. */
+			static uint8_t dots[640 * UI_TABS_H];
+			memset(dots, 0xAA, sizeof(dots));
+			ui_tabs_draw(dots);
+			for (int i = 0; i < 640 * UI_TABS_H; i++) {
+				const int cell = i % 640 / 8;
+				if ((ui_tabs_cells[i / 640 / 8][cell >> 5] >> (cell & 31) & 1) != 0)
+					TabsShown[i] = dots[i];
+				else if (dots[i] != 0xAA)
+					fprintf(stderr, "BOX WRONG in the sections' line at tick %u\n", Ticks);
+			}
+		}
+		if ((drawn & UI_HUD) != 0) {
 			for (int y = b.y; y < b.y + b.h; y++)
 				memcpy(BottomShown + y * 640 + b.x, BottomDots + y * 640 + b.x, b.w);
 		}

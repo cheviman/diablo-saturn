@@ -115,10 +115,11 @@ set(PLAY_LEVEL 0 CACHE STRING "The level the hero starts on: 0 is the town")
 # The seed, the pad and the sums that tools/drive.py and tests/play/replay.sh need, and the figures: they take time and memory, so the disc
 # to play is made without them.
 option(PLAY_SAY "The played game says what the checks read" OFF)
+option(PLAY_ACTIONS "The played game is played by tests/play/actions.cpp (tests/play/drive-actions.sh)" OFF)
 option(PLAY_SOUND_SAY "The played game says each sound it asks for (tests/sound/game.py)" OFF)
 # Code that runs between levels, in a shop or at the start.
-# The panel's plane is only copied from; the items are read a few at a time.
-set(_play_cold .bss.*play_log* .bss.*PanelDots* .bss.*devilution5ItemsE* .bss.*PlayerItems*)
+# The HUD's plane is only copied from; the items are read a few at a time.
+set(_play_cold .bss.*play_log* .bss.*HudDots* .bss.*devilution5ItemsE* .bss.*PlayerItems*)
 file(STRINGS logic/play-cold.txt _cold_names)
 foreach(_name ${_cold_names})
 	list(APPEND _play_cold .text.*${_name}*)
@@ -127,6 +128,7 @@ file(GLOB _play_sound CONFIGURE_DEPENDS data/disc/sound/*.SND data/disc/sound/SF
 saturn_add_disc(play
 	SOURCES ${_play_sources} logic/base.cpp logic/play.cpp logic/kept.cpp logic/choices.cpp logic/sounds.cpp game/sound.c logic/pad.cpp logic/store.cpp logic/noscreen.cpp logic/assets.cpp logic/language.cpp logic/inflate.cpp
 		logic/stubs.cpp logic/saturn.c game/scene.cpp game/view.c game/art.c game/title.c game/still.c game/bitmap.c ${_play_panels}
+		$<$<BOOL:${PLAY_ACTIONS}>:tests/play/actions.cpp>
 	LIBRARIES layer2d bcl
 	FILES data/disc/LOGIC2.BIN data/disc/TABLES.BIN data/disc/SPLASH.BIN data/disc/NOCART.EN data/disc/NOROOM.EN data/disc/NOFORMAT.EN data/disc/NOSAVE.EN data/disc/NOREAD.EN data/disc/NOCART.ES data/disc/NOROOM.ES data/disc/NOFORMAT.ES data/disc/NOSAVE.ES data/disc/NOREAD.ES data/disc/SPANISH.BIN data/disc/FIRE.BIN data/disc/TITLE.BIN data/disc/CUT0.BIN data/disc/CUT1.BIN data/disc/CUT2.BIN ${_play_panel_file} ${_play_art} ${_play_sound} ${PLAY_PADS}
 	AUDIO_TRACKS data/disc/sound/tracks/TOWN.WAV data/disc/sound/tracks/DUNGEON.WAV data/disc/sound/tracks/INTRO.WAV
@@ -139,6 +141,7 @@ logic_target(play)
 target_compile_options(play PRIVATE "$<$<COMPILE_LANGUAGE:C>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/logic/said.h>")
 saturn_add_sound_driver(play)
 target_compile_definitions(play PRIVATE LOGIC_PICTURE LOGIC_PLAY PLAY_LEVEL=${PLAY_LEVEL} $<$<BOOL:${PLAY_UI}>:DIABLO_UI> $<$<BOOL:${PLAY_SOUND_SAY}>:SOUND_SAY>
+	$<$<BOOL:${PLAY_ACTIONS}>:PLAY_ACTIONS>
 	$<$<NOT:$<OR:$<BOOL:${PLAY_SAY}>,$<BOOL:${PLAY_SOUND_SAY}>>>:LOGIC_QUIET>)
 target_include_directories(play PRIVATE game)
 if(LOGIC_HOT)

@@ -69,7 +69,19 @@
  	}
  
  	const uint32_t fontId = GetFontId(size, row);
-@@ -623,10 +634,17 @@
+@@ -269,7 +280,11 @@
+ void DrawFont(const Surface &out, Point position, ClxSprite glyph, text_color color, bool outline)
+ {
+ 	if (outline) {
++#ifdef DIABLO_UI
++		ClxDrawOutlineSkipColorZero(out, ui_black, { position.x, position.y + glyph.height() - 1 }, glyph);
++#else
+ 		ClxDrawOutlineSkipColorZero(out, 0, { position.x, position.y + glyph.height() - 1 }, glyph);
++#endif
+ 	}
+ 	if (ColorTranslationsData[color]) {
+ 		RenderClxSpriteWithTRN(out, glyph, position, ColorTranslationsData[color]->data());
+@@ -623,10 +638,17 @@
  	pSPentSpn2Cels = LoadCel("data\\pentspn2", 12);
  }
  

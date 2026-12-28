@@ -26,7 +26,8 @@ extern "C" {
 /* A tile's light in the game is 0 to 15, 15 the darkest. */
 #define VIEW_LEVEL(light)	((light) >> 1)
 #define VIEW_WINDOW_HEIGHT	352
-#define VIEW_PANEL_ROWS		18
+#define VIEW_TABS_HEIGHT	24
+#define VIEW_HUD_HEIGHT		56
 
 /* What stands on a tile. The number tells a frame's from the last one's: two things at once can't have the same. */
 typedef struct view_thing {
@@ -81,7 +82,7 @@ extern volatile uint32_t view_fields;
 extern uint32_t view_tiles_open(uint8_t *tiles, const view_map_t *map);
 /* Then, the level's SCREEN*.BIN already in memory: it is only copied from, and its place is free after. */
 extern void view_start(const uint8_t *screen);
-/* The level goes: only the panel stays on the screen, and nothing of what view_start() was given is read any more. */
+/* The level goes: nothing stays on the screen, and nothing of what view_start() was given is read any more. */
 extern void view_stop(void);
 /* The plain colours' tables, VIEW_LEVELS of them. */
 extern const uint8_t *view_lights(void);
@@ -102,16 +103,20 @@ extern void view_frame_end(void);
 /* The pictures of thing `number` were made from bytes that are others now. */
 extern void view_pictures_drop(uint32_t number);
 extern void view_text(uint32_t column, uint32_t row, const char *text);
-/* The panel, a plane of 640 x 144 dots whose first 16 lines are the view's last: the cells whose bit is set, bit x of row y. */
-extern void view_panel_put(const uint8_t *dots, const uint32_t cells[VIEW_PANEL_ROWS][3]);
+/* The HUD, a plane of 640 x VIEW_HUD_HEIGHT dots over the bottom of the view, where dot 0 is clear: the 8 x 8 parts whose bit is set, bit x
+ * of row y. And the sections' line, one of 640 x VIEW_TABS_HEIGHT over the window. */
+extern void view_hud_put(const uint8_t *dots, const uint32_t cells[VIEW_HUD_HEIGHT / 8][3]);
+extern void view_tabs_put(const uint8_t *dots, const uint32_t cells[VIEW_TABS_HEIGHT / 8][3]);
+/* Which of the two are shown. */
+extern void view_over_set(bool tabs, bool hud);
 /* The picture of a level's loading, a CUTn.BIN (tools/packcut.py), over the whole screen, after view_stop: `file` is only copied from.
  * It stays there, view_start included, until view_cut_end. Whatever was in the window is lost. */
 extern void view_cut(const uint8_t *file);
 /* Its bar, up to `part` of `whole`. */
 extern void view_cut_bar(uint32_t part, uint32_t whole);
-/* The panel is seen again, and the map with the next frame. Nothing if there was no picture. */
+/* The map is seen with the next frame. Nothing if there was no picture. */
 extern void view_cut_end(void);
-/* The window over the view and the panel's first 32 lines, a plane of 640 x VIEW_WINDOW_HEIGHT dots in the VDP1's memory where dot 0 is
+/* The window over the view, a plane of 640 x VIEW_WINDOW_HEIGHT dots in the VDP1's memory where dot 0 is
  * clear, and the part of it that is shown: w = 0, none. */
 extern uint8_t *view_window_dots(void);
 extern void view_window_set(int32_t x, int32_t y, int32_t w, int32_t h);

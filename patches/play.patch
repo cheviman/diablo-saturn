@@ -125,15 +125,57 @@
  	ActiveTownerEntries = ResolveTownerEntries(GetCurrentTownConfig());
 --- a/Source/control/control_infobox.cpp
 +++ b/Source/control/control_infobox.cpp
-@@ -1,5 +1,5 @@
+@@ -1,5 +1,8 @@
 -#include "control.hpp"
 -#include "control_panel.hpp"
 +#include "control/control.hpp"
 +#include "control/control_panel.hpp"
++#ifdef DIABLO_UI
++#include "ui.h"
++#endif
  #include "controls/control_mode.hpp"
  #include "engine/render/primitive_render.hpp"
  #include "inv.h"
-@@ -426,7 +426,7 @@
+@@ -30,10 +33,16 @@
+ 	if (ChatFlag)
+ 		return;
+ 
++#ifdef DIABLO_UI
++	const int space[] = { 0, 4, 2, 1, 0 };
++	const int lines = 1 + static_cast<int>(c_count(InfoString.str(), '\n'));
++	Rectangle infoBox = ui_info_box(lines * (12 + space[std::min(4, lines - 1)]));
++#else
+ 	const int space[] = { 18, 12, 6, 3, 0 };
+ 	Rectangle infoBox = InfoBoxRect;
+ 
+ 	SetPanelObjectPosition(UiPanels::Main, infoBox);
++#endif
+ 
+ 	const auto newLineCount = static_cast<int>(c_count(InfoString.str(), '\n'));
+ 	const int spaceIndex = std::min(4, newLineCount);
+@@ -49,7 +58,11 @@
+ 
+ 	DrawString(out, InfoString, infoBox,
+ 	    {
++#ifdef DIABLO_UI
++	        .flags = InfoColor | UiFlags::Outlined | UiFlags::AlignCenter | UiFlags::VerticalCenter | UiFlags::KerningFitSpacing,
++#else
+ 	        .flags = InfoColor | UiFlags::AlignCenter | UiFlags::VerticalCenter | UiFlags::KerningFitSpacing,
++#endif
+ 	        .spacing = 2,
+ 	        .lineHeight = lineHeight,
+ 	    });
+@@ -391,7 +404,9 @@
+ 
+ void DrawInfoBox(const Surface &out)
+ {
++#ifndef DIABLO_UI
+ 	DrawPanelBox(out, MakeSdlRect(InfoBoxRect.position.x, InfoBoxRect.position.y + PanelPaddingHeight, InfoBoxRect.size.width, InfoBoxRect.size.height), GetMainPanel().position + Displacement { InfoBoxRect.position.x, InfoBoxRect.position.y });
++#endif
+ 	if (!MainPanelFlag && !trigflag && pcursinvitem == -1 && pcursstashitem == StashStruct::EmptyCell && pcursstoreitem == -1 && pcursstorebtn == -1 && !SpellSelectFlag && pcurs != CURSOR_HOURGLASS) {
+ 		InfoString = StringOrView {};
+ 		InfoColor = UiFlags::ColorWhite;
+@@ -426,7 +441,7 @@
  					PrintMonstHistory(monster.type().type);
  				}
  			} else if (pcursitem == -1) {

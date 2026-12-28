@@ -1,8 +1,8 @@
 /**
  *    Name:         view.c
- *    Description:  view.h's work. The floor and the walls are NBG0, 8x8 cells of 256 colours: a ring of 704x352 dots where only the
+ *    Description:  view.h's work. The floor and the walls are NBG0, 8x8 cells of 256 colours: a ring of 704x480 dots where only the
  *                  parts that come in at an edge are drawn. A cell's palette, one of 8, is its light, so a light changes by writing
- *                  names and no dot. NBG1 is the game's panel. The VDP1 draws what stands on the tiles: the two SH-2 take each
+ *                  names and no dot. The VDP1 draws what stands on the tiles, and the windows and the HUD over it: the two SH-2 take each
  *                  picture out of the cartridge, cut it by the walls in front and leave it in the VDP1's memory, where it stays
  *                  until it is another one. In the 640-dot modes the frame buffer has 8 bits a dot (ST-013-R3 Table 4.2), so a
  *                  sprite has the first palette's colours and its light goes in its dots.
@@ -28,12 +28,9 @@
 #define UNCACHED		0x20000000UL
 
 #define VIEW_WIDTH		640
-#define VIEW_HEIGHT		320
+#define VIEW_HEIGHT		448
 #define SCREEN_HEIGHT		448
-#define PANEL_ROW		38	/* the panel's own first row is 40: the globes stand 16 lines over it */
-#define PANEL_COLUMNS		80
-#define PANEL_ROWS		18
-#define PANEL_OVER		2
+#define VIEW_MIDDLE		208	/* the hero's row: a little over the screen's middle, for the HUD is under it */
 
 /* The map's place in the plane: a tile's box is 64x32 dots, and these keep every place positive. */
 #define BOX_ACROSS		56	/* boxes from the plane's left to the tile (0, 0)'s */
@@ -42,25 +39,23 @@
 #define ORIGIN_Y		(BOX_DOWN * 32)
 #define BLOCK_WIDTH		32
 #define STRIP_HEIGHT		16
-#define PARTS_AHEAD		5	/* 44 in the 12 frames a tile takes, and some to spare */
+#define PARTS_AHEAD		5	/* 52 in the 12 frames a tile takes, and some to spare */
 #define BLOCK_NUMBER		0xFFF
 
 /* The ring, in parts of 32 dots across and 16 down, and in cells. */
 #define RING_COLUMNS		22
-#define RING_ROWS		22
+#define RING_ROWS		30
 #define RING_WIDTH		(RING_COLUMNS * BLOCK_WIDTH)
 #define RING_HEIGHT		(RING_ROWS * STRIP_HEIGHT)
 #define RING_CELLS_X		(RING_WIDTH / 8)
 #define RING_CELLS_Y		(RING_HEIGHT / 8)
 #define PART_NONE		0xFFFFFFFFUL
 
-/* VDP2 VRAM: the ring in A0 and A1, both planes' names in B0, the panel's cells in B1. */
+/* VDP2 VRAM: the ring in A0, A1 and the first 74 KB of B0, and its names in B1. It is the only plane: what is over the view is the VDP1's,
+ * for a second one's cells would take the last timings the CPU has to write the light's names in (ST-058-R2 section 3.2). */
 #define CELL_SIZE		64
 #define RING_VRAM		VDP2_VRAM_ADDR(0, 0)
-#define NAMES_VRAM		VDP2_VRAM_ADDR(2, 0)
-#define PANEL_NAMES_VRAM	VDP2_VRAM_ADDR(2, 0x8000)
-#define PANEL_VRAM		VDP2_VRAM_ADDR(3, 0)
-#define CLEAR_VRAM		(PANEL_VRAM + (PANEL_COLUMNS * PANEL_ROWS * CELL_SIZE))
+#define NAMES_VRAM		VDP2_VRAM_ADDR(3, 0)
 #define BACK_VRAM		VDP2_VRAM_ADDR(3, 0x1FFFE)
 #define PAGE_CELLS		64
 #define PAGE_NAMES		(PAGE_CELLS * PAGE_CELLS)
@@ -69,7 +64,7 @@
 
 /* The VDP1's memory, in units of 1 KB: a picture takes the ones it needs. */
 #define UNIT_SIZE		1024
-#define UNITS			240	/* 103 at the most in the scene of 100 monsters */
+#define UNITS			212	/* 103 at the most in the scene of 100 monsters, with a view of 320 rows */
 #define UNIT_NONE		0xFFFF
 #define PICTURE_ROOM		7424	/* every character's; a few objects are larger */
 #define PICTURE_LARGE		12288	/* 104 x 111, the largest object's */
@@ -81,6 +76,14 @@
 #define WINDOW_COMMANDS		((VIEW_WINDOW_HEIGHT * 2) + 2)
 #define WINDOW_HALF		320
 #define WINDOW_WIDEST		504
+#define WINDOW_TOP		40	/* its first row on the screen, under the sections' line */
+/* What goes over the view and the window, two planes of 640 dots a line: the sections' line at the top and the HUD at the bottom. Each is
+ * two sprites, its halves, one after the other in the memory. */
+#define TABS_TOP		16
+#define HUD_TOP			380
+#define HUD_COMMANDS		6
+#define OVER_ROWS		(VIEW_WINDOW_HEIGHT + VIEW_TABS_HEIGHT + VIEW_HUD_HEIGHT)
+#define HALF_WIDTH		320
 
 /* CMDCTRL and CMDPMOD (ST-013-R3, chapters 5 and 6): 256 colours from a bank, and 255 a colour and not an end code. */
 #define CTRL_SYSTEM_CLIP	0x0009
@@ -91,13 +94,11 @@
 
 #define PRIORITY_MAP		2
 #define PRIORITY_SPRITES	3
-#define PRIORITY_PANEL		4
-#define PRIORITY_WINDOW		5	/* the sprites' while the window is open: the view's are clipped to the view */
 
 #define FIELDS_FRAME		2
 
 #define TILES_MAGIC		0x44544C31
-#define SCREEN_MAGIC		0x44534352
+#define SCREEN_MAGIC		0x44534332
 #define CUT_MAGIC		0x44435554
 
 /* The loading's picture: four sprites that end where the window does, over it and over characters that nobody has then. Its bar is the
@@ -108,8 +109,8 @@
 #define CUT_BAR_X		53
 #define CUT_BAR_WIDTH		534
 #define CUT_BAR_HEIGHT		22
-/* The next level's colours wait here for the picture to end, behind the panel's cells. */
-#define COLOURS_VRAM		(CLEAR_VRAM + CELL_SIZE)
+/* The next level's colours wait here for the picture to end, behind the names. */
+#define COLOURS_VRAM		VDP2_VRAM_ADDR(3, 0x10000)
 
 typedef struct tiles {
 	uint32_t magic, pieces, blocks, micros, places, data;
@@ -124,7 +125,7 @@ typedef struct cut {
 } cut_t;
 
 typedef struct screen {
-	uint32_t magic, palettes, lights, panel, black;
+	uint32_t magic, palettes, lights, black;
 } screen_t;
 
 /* A picture in the VDP1's memory, and what it was made from. */
@@ -184,11 +185,11 @@ static draw_t _draws[VIEW_THINGS];
 static uint32_t _draw_count;
 static volatile int32_t _ends[2] __aligned(16);	/* the draw each CPU is at, the slave from the first and the master from the last */
 static uint32_t _characters;
-static uint32_t _window_dots, _window_list;
+static uint32_t _window_dots, _window_list, _tabs_dots, _hud_dots, _hud_list;
 static bool _cut_on, _map_hidden;
 static uint32_t _cut_dots, _cut_bar, _cut_line;
 static uint8_t _cut_colour;
-static bool _window_on, _window_new;
+static bool _window_on, _window_new, _tabs_on, _hud_on;
 static int32_t _window_x, _window_y, _window_w, _window_h;
 
 static vdp1_cmdt_t _list[COMMANDS] __aligned(32);
@@ -902,14 +903,14 @@ _draws_rest(void)
 	}
 }
 
-/* The view's list ends, or goes on in the window's. */
+/* The view's list goes on in the window's, or in what is over both. */
 static uint32_t
 _list_end(uint32_t count)
 {
 	vdp1_cmdt_t * const command = &_list[count - 1];
 
-	command->cmd_ctrl = _window_on ? CTRL_SKIP_ASSIGN : CTRL_END;
-	command->cmd_link = (uint16_t)((_window_list & 0x7FFFF) / 8);
+	command->cmd_ctrl = _cut_on ? CTRL_END : CTRL_SKIP_ASSIGN;
+	command->cmd_link = (uint16_t)(((_window_on ? _window_list : _hud_list) & 0x7FFFF) / 8);
 	return count;
 }
 
@@ -933,22 +934,39 @@ _list_make(void)
 }
 
 static volatile uint16_t *
-_window_command(volatile uint16_t *to, uint16_t ctrl, uint32_t source, int32_t w, int32_t x, int32_t y)
+_window_command(volatile uint16_t *to, uint16_t ctrl, uint32_t source, int32_t w, int32_t h, int32_t x, int32_t y)
 {
 	to[0] = ctrl;
-	to[1] = 0;
+	to[1] = (uint16_t)((_hud_list & 0x7FFFF) / 8);
 	to[2] = MODE_SPRITE;
 	to[3] = 0;
 	to[4] = (uint16_t)((source & 0x7FFFF) / 8);
-	to[5] = (uint16_t)(((uint32_t)(w / 8) << 8) | 1);
+	to[5] = (uint16_t)(((uint32_t)(w / 8) << 8) | (uint32_t)h);
 	to[6] = (uint16_t)x;
 	to[7] = (uint16_t)y;
-	to[10] = VIEW_WIDTH - 1;
-	to[11] = VIEW_WINDOW_HEIGHT - 1;
 	return to + 16;
 }
 
-/* The window's list, once for each place it has. The VDP1 isn't drawing. */
+/* What is over the view and the window, two halves each. */
+static void
+_over_make(void)
+{
+	volatile uint16_t *to = (volatile uint16_t *)_hud_list;
+
+	for (int32_t half = 0; half < 2; half++) {
+		if (_tabs_on) {
+			to = _window_command(to, 0, _tabs_dots + (uint32_t)(half * HALF_WIDTH * VIEW_TABS_HEIGHT), HALF_WIDTH, VIEW_TABS_HEIGHT,
+			    half * HALF_WIDTH, TABS_TOP);
+		}
+		if (_hud_on) {
+			to = _window_command(to, 0, _hud_dots + (uint32_t)(half * HALF_WIDTH * VIEW_HUD_HEIGHT), HALF_WIDTH, VIEW_HUD_HEIGHT,
+			    half * HALF_WIDTH, HUD_TOP);
+		}
+	}
+	(void)_window_command(to, CTRL_END, 0, 0, 0, 0, 0);
+}
+
+/* The window's list, once for each place it has, and what is over it. The VDP1 isn't drawing. */
 static void
 _window_make(void)
 {
@@ -956,24 +974,21 @@ _window_make(void)
 
 	_window_new = false;
 	_window_on = _window_w > 0;
-	for (uint32_t i = 0; i < 8; i++) {
-		vdp2_sprite_priority_set((vdp2_sprite_register_t)i, _window_on ? PRIORITY_WINDOW : PRIORITY_SPRITES);
-	}
+	_over_make();
 	if (!_window_on) {
 		return;
 	}
-	to = _window_command(to, CTRL_SYSTEM_CLIP, 0, 0, 0, 0);
 	for (int32_t y = _window_y; y < (_window_y + _window_h); y++) {
 		const uint32_t line = _window_dots + (uint32_t)(y * VIEW_WIDTH);
 
 		if (_window_w <= WINDOW_WIDEST) {
-			to = _window_command(to, 0, line + (uint32_t)_window_x, _window_w, _window_x, y);
+			to = _window_command(to, 0, line + (uint32_t)_window_x, _window_w, 1, _window_x, WINDOW_TOP + y);
 		} else {
-			to = _window_command(to, 0, line, WINDOW_HALF, 0, y);
-			to = _window_command(to, 0, line + WINDOW_HALF, WINDOW_HALF, WINDOW_HALF, y);
+			to = _window_command(to, 0, line, WINDOW_HALF, 1, 0, WINDOW_TOP + y);
+			to = _window_command(to, 0, line + WINDOW_HALF, WINDOW_HALF, 1, WINDOW_HALF, WINDOW_TOP + y);
 		}
 	}
-	(void)_window_command(to, CTRL_END, 0, 0, 0, 0);
+	(void)_window_command(to, CTRL_SKIP_ASSIGN, 0, 0, 0, 0, 0);
 }
 
 uint8_t *
@@ -1000,25 +1015,46 @@ view_window_set(int32_t x, int32_t y, int32_t w, int32_t h)
 	_window_new = true;
 }
 
-/* The panel's cells that are another, from a plane of 640 dots a line that begins 16 lines over it. */
-void
-view_panel_put(const uint8_t *dots, const uint32_t cells[VIEW_PANEL_ROWS][3])
+/* The 8 x 8 parts that are another, from a plane of 640 dots a line to its two halves. */
+static void
+_halves_put(uint32_t place, const uint8_t *dots, uint32_t rows, const uint32_t (*cells)[3])
 {
-	for (uint32_t row = 0; row < PANEL_ROWS; row++) {
-		for (uint32_t column = 0; column < PANEL_COLUMNS; column++) {
+	for (uint32_t row = 0; row < rows; row++) {
+		for (uint32_t column = 0; column < (VIEW_WIDTH / 8); column++) {
 			if (((cells[row][column >> 5] >> (column & 31)) & 1) == 0) {
 				continue;
 			}
 
+			const uint32_t half = (column >= (HALF_WIDTH / 8)) ? 1 : 0;
 			const uint32_t *from = (const uint32_t *)(dots + (row * 8 * VIEW_WIDTH) + (column * 8));
-			volatile uint32_t *to = (volatile uint32_t *)(PANEL_VRAM + (((row * PANEL_COLUMNS) + column) * CELL_SIZE));
+			volatile uint32_t *to = (volatile uint32_t *)(place + (((half * rows) + row) * 8 * HALF_WIDTH) + ((column * 8) - (half * HALF_WIDTH)));
 
-			for (uint32_t y = 0; y < 8; y++, from += VIEW_WIDTH / 4, to += 2) {
+			for (uint32_t y = 0; y < 8; y++, from += VIEW_WIDTH / 4, to += HALF_WIDTH / 4) {
 				to[0] = from[0];
 				to[1] = from[1];
 			}
 		}
 	}
+}
+
+void
+view_hud_put(const uint8_t *dots, const uint32_t cells[VIEW_HUD_HEIGHT / 8][3])
+{
+	_halves_put(_hud_dots, dots, VIEW_HUD_HEIGHT / 8, cells);
+}
+
+void
+view_tabs_put(const uint8_t *dots, const uint32_t cells[VIEW_TABS_HEIGHT / 8][3])
+{
+	_halves_put(_tabs_dots, dots, VIEW_TABS_HEIGHT / 8, cells);
+}
+
+void
+view_over_set(bool tabs, bool hud)
+{
+	_window_new = _window_new || (tabs != _tabs_on) || (hud != _hud_on);
+	_tabs_on = tabs;
+	_hud_on = hud;
 }
 
 /* In double-density interlace the VDP1 changes its frame buffers every field and draws a field's lines at a time: a list sent now
@@ -1047,7 +1083,7 @@ _show(uint32_t count)
 
 	if (_map_hidden && !_cut_on) {
 		_map_hidden = false;
-		vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0 | VDP2_SCRN_DISPTP_NBG1);
+		vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0);
 	}
 	_shown = view_fields;
 	VIEW_COUNT(view_figures.fields[(fields < 8) ? fields : 7]++);
@@ -1131,7 +1167,7 @@ void
 view_camera_set(int32_t x, int32_t y)
 {
 	_camera_x = x - (VIEW_WIDTH / 2);
-	_camera_y = y - (VIEW_HEIGHT / 2);
+	_camera_y = y - VIEW_MIDDLE;
 }
 
 int32_t
@@ -1158,21 +1194,16 @@ view_text(uint32_t column, uint32_t row, const char *text)
 	const uint8_t * const font = dbgio_font_default_get()->cg;
 
 	for (; *text != 0; text++, column++) {
-		volatile uint32_t *to = (volatile uint32_t *)(PANEL_VRAM + ((((row + PANEL_OVER) * PANEL_COLUMNS) + column) * CELL_SIZE));
+		const uint32_t half = (column >= (HALF_WIDTH / 8)) ? 1 : 0;
+		volatile uint8_t *to = (volatile uint8_t *)(_hud_dots + (((half * (VIEW_HUD_HEIGHT / 8)) + row) * 8 * HALF_WIDTH) + ((column * 8) - (half * HALF_WIDTH)));
 
-		for (uint32_t y = 0; y < 8; y++) {
-			const uint32_t bits = font[((uint32_t)*text * 8) + y];
-
-			for (uint32_t half = 0; half < 2; half++) {
-				uint32_t dots = 0;
-
-				for (uint32_t x = 0; x < 4; x++) {
-					dots = (dots << 8) | ((((bits >> ((half * 4) + x)) & 1) != 0) ? 0xFF : 0x3F);
-				}
-				*to++ = dots;
+		for (uint32_t y = 0; y < 8; y++, to += HALF_WIDTH) {
+			for (uint32_t x = 0; x < 8; x++) {
+				to[x] = (((font[((uint32_t)*text * 8) + y] >> x) & 1) != 0) ? 0xFF : 0x3F;
 			}
 		}
 	}
+	view_over_set(_tabs_on, true);
 }
 
 static void
@@ -1196,21 +1227,17 @@ _plane_set(vdp2_scrn_t screen, uint32_t names, uint32_t cells, uint8_t priority)
 	vdp2_scrn_scroll_y_set(screen, 0);
 }
 
-/* A level's colours, its lights and the panel. */
+/* A level's colours and its lights. */
 static void
 _screen_load(const uint8_t *file)
 {
 	const screen_t * const screen = (const screen_t *)file;
 	const uint16_t * const palettes = (const uint16_t *)(file + screen->palettes);
-	const uint32_t *panel = (const uint32_t *)(file + screen->panel);
 
 	volatile uint16_t * const colours = (volatile uint16_t *)(_cut_on ? COLOURS_VRAM : VDP2_CRAM_ADDR(0));
 
 	for (uint32_t i = 0; i < (VIEW_LEVELS * VIEW_COLOURS); i++) {
 		colours[i] = palettes[i];
-	}
-	for (uint32_t i = 0; i < ((PANEL_COLUMNS * (PANEL_ROWS - PANEL_OVER) * CELL_SIZE) / 4); i++) {
-		((volatile uint32_t *)(PANEL_VRAM + (PANEL_COLUMNS * PANEL_OVER * CELL_SIZE)))[i] = panel[i];
 	}
 	memcpy(_lights, file + screen->lights, sizeof(_lights));
 }
@@ -1224,11 +1251,8 @@ _screens_init(void)
 	memset(&screens, 0, sizeof(screens));
 	screens.hires = true;
 	screens.vcs_bank = PLANE_BANKS_NONE;
-	for (uint32_t i = 0; i < 2; i++) {
-		screens.nbg[i] = (plane_banks_screen_t){ .on = true, .colours = PLANE_BANKS_COLOURS_256, .reduction = 1, .pn_size = 0x8000,
-		    .cg_size = (i == 0) ? (RING_CELLS_X * RING_CELLS_Y * CELL_SIZE) : (((PANEL_COLUMNS * PANEL_ROWS) + 1) * CELL_SIZE),
-		    .pn_bank = 2, .cg_bank = (i == 0) ? 0 : 3 };
-	}
+	screens.nbg[0] = (plane_banks_screen_t){ .on = true, .colours = PLANE_BANKS_COLOURS_256, .reduction = 1, .pn_size = 0x8000,
+	    .cg_size = RING_CELLS_X * RING_CELLS_Y * CELL_SIZE, .pn_bank = 3, .cg_bank = 0 };
 
 	const plane_banks_fail_t fail = plane_banks_set(&screens, &plan);
 
@@ -1237,23 +1261,7 @@ _screens_init(void)
 		abort();
 	}
 	vdp2_cram_mode_set(VDP2_CRAM_MODE_1);
-	for (uint32_t i = 0; i < (0x20000 / 4); i++) {
-		((volatile uint32_t *)PANEL_VRAM)[i] = 0;
-	}
-
-	volatile uint32_t * const names = (volatile uint32_t *)PANEL_NAMES_VRAM;
-
-	for (uint32_t i = 0; i < (PAGE_NAMES * 2); i++) {
-		names[i] = (CLEAR_VRAM & 0x7FFFF) / 32;
-	}
-	for (uint32_t y = 0; y < PANEL_ROWS; y++) {
-		for (uint32_t x = 0; x < PANEL_COLUMNS; x++) {
-			names[((x >> 6) * PAGE_NAMES) + ((PANEL_ROW + y) * PAGE_CELLS) + (x & 63)] =
-			    ((PANEL_VRAM & 0x7FFFF) + (((y * PANEL_COLUMNS) + x) * CELL_SIZE)) / 32;
-		}
-	}
 	_plane_set(VDP2_SCRN_NBG0, NAMES_VRAM, RING_VRAM, PRIORITY_MAP);
-	_plane_set(VDP2_SCRN_NBG1, PANEL_NAMES_VRAM, PANEL_VRAM, PRIORITY_PANEL);
 	for (uint32_t i = 0; i < 8; i++) {
 		vdp2_sprite_priority_set((vdp2_sprite_register_t)i, PRIORITY_SPRITES);
 	}
@@ -1270,12 +1278,16 @@ _screens_init(void)
 	env.erase_points[0] = (int16_vec2_t){ .x = 0, .y = 0 };
 	env.erase_points[1] = (int16_vec2_t){ .x = VIEW_WIDTH - 1, .y = SCREEN_HEIGHT - 1 };
 	vdp1_env_set(&env);
-	vdp1_vram_partitions_set(COMMANDS + WINDOW_COMMANDS, (UNITS * UNIT_SIZE) + (VIEW_WIDTH * VIEW_WINDOW_HEIGHT), 0, 0);
+	vdp1_vram_partitions_set(COMMANDS + WINDOW_COMMANDS + HUD_COMMANDS, (UNITS * UNIT_SIZE) + (VIEW_WIDTH * OVER_ROWS), 0, 0);
 	vdp1_vram_partitions_get(&vram);
 	_characters = (uint32_t)vram.texture_base;
 	_window_dots = _characters + (UNITS * UNIT_SIZE);
+	_tabs_dots = _window_dots + (VIEW_WIDTH * VIEW_WINDOW_HEIGHT);
+	_hud_dots = _tabs_dots + (VIEW_WIDTH * VIEW_TABS_HEIGHT);
 	_window_list = (uint32_t)vram.cmdt_base + (COMMANDS * sizeof(vdp1_cmdt_t));
-	memset((void *)_window_dots, 0, VIEW_WIDTH * VIEW_WINDOW_HEIGHT);
+	_hud_list = _window_list + (WINDOW_COMMANDS * sizeof(vdp1_cmdt_t));
+	memset((void *)_window_dots, 0, VIEW_WIDTH * OVER_ROWS);
+	_over_make();
 	memset(_list, 0, sizeof(_list));
 	_list[0].cmd_ctrl = CTRL_SYSTEM_CLIP;
 	_list[0].cmd_xc = VIEW_WIDTH - 1;
@@ -1423,15 +1435,7 @@ view_start(const uint8_t *screen)
 	/* The ring still has the last level: it is seen with the first frame. */
 	_map_hidden = true;
 	if (!_cut_on) {
-		vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG1);
-	}
-}
-
-static void
-_sprites_priority(uint8_t priority)
-{
-	for (uint32_t i = 0; i < 8; i++) {
-		vdp2_sprite_priority_set((vdp2_sprite_register_t)i, priority);
+		vdp2_scrn_display_set(VDP2_SCRN_DISP_NONE);
 	}
 }
 
@@ -1459,8 +1463,6 @@ view_cut(const uint8_t *file)
 	for (uint32_t i = 0; i < VIEW_COLOURS; i++) {
 		((volatile uint16_t *)VDP2_CRAM_ADDR(0))[i] = cut->colours[i];
 	}
-	_sprites_priority(PRIORITY_WINDOW);
-	_list[0].cmd_yc = SCREEN_HEIGHT - 1;
 	for (uint32_t i = 0; i < 4; i++) {
 		vdp1_cmdt_t * const command = &_list[2 + i];
 
@@ -1499,7 +1501,6 @@ view_cut_end(void)
 	if (!_cut_on) {
 		return;
 	}
-	_list[0].cmd_yc = VIEW_HEIGHT - 1;
 	_thing_count = 0;
 	/* One list for each frame buffer: none has the picture when the colours are the level's. */
 	for (uint32_t i = 0; i < 2; i++) {
@@ -1511,9 +1512,8 @@ view_cut_end(void)
 	for (uint32_t i = 0; i < (VIEW_LEVELS * VIEW_COLOURS); i++) {
 		((volatile uint16_t *)VDP2_CRAM_ADDR(0))[i] = ((volatile uint16_t *)COLOURS_VRAM)[i];
 	}
-	_sprites_priority(_window_on ? PRIORITY_WINDOW : PRIORITY_SPRITES);
 	_cut_on = false;
-	vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG1);
+	vdp2_scrn_display_set(VDP2_SCRN_DISP_NONE);
 }
 
 void
@@ -1523,8 +1523,9 @@ view_stop(void)
 		return;
 	}
 	view_window_set(0, 0, 0, 0);
+	view_over_set(false, false);
 	/* An empty list, and the ones before it are done with: the pictures' memory is free. */
-	vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG1);
+	vdp2_scrn_display_set(VDP2_SCRN_DISP_NONE);
 	_thing_count = 0;
 	for (uint32_t i = 0; i < 2; i++) {
 		_things_place();
