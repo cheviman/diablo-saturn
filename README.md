@@ -214,7 +214,7 @@ Before all: `upstream/`, `data/`, `out/` and the discs aren't in the repository.
 other projects beside this folder (`D:/vs-cheviman`), whose paths are written in them. Janus goes in `janus/`, which isn't in the
 repository either, installed there with a copy of its toolchain (`cmake --install <build> --prefix janus`); `JANUS=<folder>` takes another one.
 It has to have `page_plane.h`, the list's own memory and its kept runs, `text_width` and the discs' `ASSERTS` (saturn-fullset's aa95b78ca, of 29-12-2026,
-not in its main yet): the discs from then on are made with that one. `JOBS=<n>` makes fewer things at once than 14. After changing Janus the build's folder is
+in its main since 88c984285): the discs from then on are made with that one. `JOBS=<n>` makes fewer things at once than 14. After changing Janus the build's folder is
 cleaned first: ninja doesn't see that its libraries are others.
 
 	git clone https://github.com/diasurgical/devilutionx upstream/devilutionx
