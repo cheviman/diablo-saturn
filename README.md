@@ -1,5 +1,8 @@
 # diablo-saturn
 
+[![Made with Janus](https://img.shields.io/badge/Sega_Saturn-made_with_Janus-2b4c9b)](https://github.com/cheviman/saturn-fullset)
+[![Tested on chevoz](https://img.shields.io/badge/tested_on-chevoz-e07a1f)](https://github.com/cheviman/saturn-chevoz)
+
 Diablo on the Sega Saturn, from DevilutionX's game logic, with Janus for the picture, the loading and the sound. Started on
 26-12-2026. The shareware's part (the town, levels 1 and 2, the warrior) can be played with the pad on the `play` disc; what of it has
 been seen running, and where, is in "The played game". The discs before it are measurements: `measure` (the picture alone, `src/main.c`),
