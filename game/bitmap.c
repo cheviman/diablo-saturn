@@ -1,21 +1,29 @@
 /**
  *    Name:         bitmap.c
  *    Description:  bitmap.h's work.
- *    Version:      0.1.0
+ *    Version:      0.2.0
  *    Created:      27-12-2026 (out of title.c)
+ *    Modified:     29-12-2026 (0.2.0: on Janus's planes, list and sprite memory, and no longer by hand)
  *    Author:       Sebastian Toyos
  */
-#include <stdio.h>
+#include <assert.h>
 #include <string.h>
 
 #include <janus.h>
-#include <plane_banks.h>
+#include <draw_list.h>
+#include <scroll_plane.h>
+#include <sprite_vram.h>
 
 #include "bitmap.h"
 
-#define SPRITE_PALETTE		256	/* the sprites' colours in colour RAM, after the picture's */
+#define PRIORITY_BITMAP		1
+#define PRIORITY_SPRITES	2
+#define SPRITE_REGISTERS	8	/* the priorities a sprite's dot can name (ST-058-R2 section 9.1) */
+#define BANKS_ALL		0xF
 
-static vdp1_cmdt_t _list[BITMAP_COMMANDS] __aligned(32);
+static plane_layer_t _layer;
+static void *_list_memory;
+static uint32_t _list_size;
 
 void
 bitmap_fields_wait(uint32_t fields)
@@ -47,61 +55,47 @@ bitmap_fill(uint32_t to, uint32_t value, uint32_t size)
 	}
 }
 
-/* The cycle patterns for the bit map, or with no screen all of them to the CPU. */
-static bool
-_banks_set(bool bitmap)
+/* No plane, and every timing of the VDP2's memory the CPU's. */
+static void
+_planes_leave(void)
 {
-	plane_banks_screens_t screens;
-	plane_banks_plan_t plan;
+	static const plane_layer_config_t config = { .cram_count = BITMAP_COLOURS, .cpu_banks = BANKS_ALL };
 
-	memset(&screens, 0, sizeof(screens));
-	screens.hires = true;
-	screens.vcs_bank = PLANE_BANKS_NONE;
-	if (bitmap) {
-		screens.nbg[0] = (plane_banks_screen_t){ .on = true, .bitmap = true, .colours = PLANE_BANKS_COLOURS_256, .reduction = 1,
-		    .cg_size = BITMAP_BYTES, .pn_bank = PLANE_BANKS_ANY, .cg_bank = 0 };
-	} else {
-		screens.cpu_banks = 0xF;
+	plane_layer_set(&_layer, NULL, 0, &config);
+	vdp2_scrn_display_set(VDP2_SCRN_DISP_NONE);
+}
+
+static void
+_sprites_priority_set(uint8_t priority)
+{
+	for (uint32_t i = 0; i < SPRITE_REGISTERS; i++) {
+		vdp2_sprite_priority_set((vdp2_sprite_register_t)i, priority);
 	}
-
-	const plane_banks_fail_t fail = plane_banks_set(&screens, &plan);
-
-	if (fail.lack != PLANE_BANKS_FED) {
-		printf("bitmap: the banks' plan: %d, %d\n", fail.lack, fail.which);
-		return false;
-	}
-	return true;
 }
 
 void
 bitmap_start(void)
 {
-	vdp2_scrn_display_set(VDP2_SCRN_DISP_NONE);
 	vdp2_tvmd_display_res_set(VDP2_TVMD_INTERLACE_DOUBLE, VDP2_TVMD_HORZ_HIRESO_A, VDP2_TVMD_VERT_224);
 	vdp2_cram_mode_set(VDP2_CRAM_MODE_1);
-	(void)_banks_set(false);
+	_planes_leave();
 	bitmap_fields_wait(1);
 }
 
-bool
-bitmap_set(void)
+uint32_t
+bitmap_set(const uint16_t colours[BITMAP_COLOURS])
 {
-	const vdp2_scrn_bitmap_format_t format = {
-		.scroll_screen = VDP2_SCRN_NBG0,
-		.ccc = VDP2_SCRN_CCC_PALETTE_256,
-		.bitmap_size = VDP2_SCRN_BITMAP_SIZE_1024X512,
-		.palette_base = VDP2_CRAM_ADDR(0),
-		.bitmap_base = VDP2_VRAM_ADDR(0, 0)
-	};
+	static const plane_layer_config_t config = { .cram_count = BITMAP_COLOURS };
+	static plane_t plane;
 
-	if (!_banks_set(true)) {
-		return false;
-	}
-	vdp2_scrn_bitmap_format_set(&format);
-	vdp2_scrn_scroll_x_set(VDP2_SCRN_NBG0, 0);
-	vdp2_scrn_scroll_y_set(VDP2_SCRN_NBG0, 0);
-	vdp2_scrn_priority_set(VDP2_SCRN_NBG0, 1);
-	return true;
+	/* The layer keeps a pointer to the plane, but its colours are read now. The back screen's colour, the last word of the VDP2's
+	 * memory, is in the bit map's last row, which is cleared with it: black, as it was. */
+	plane = (plane_t){ .screen = VDP2_SCRN_NBG0, .colours = PLANE_BANKS_COLOURS_256, .bitmap = true, .picture_width = SCREEN_WIDTH,
+	    .picture_height = SCREEN_HEIGHT, .palettes = colours, .palette_count = 1, .priority = PRIORITY_BITMAP, .pn_bank = PLANE_BANKS_ANY,
+	    .cg_bank = 0 };
+	plane_layer_set(&_layer, &plane, 1, &config);
+	vdp2_scrn_display_set(VDP2_SCRN_DISP_NONE);
+	return (uint32_t)plane_vram_get(&_layer, VDP2_SCRN_NBG0);
 }
 
 void
@@ -110,9 +104,39 @@ bitmap_leave(void)
 	vdp2_scrn_display_set(VDP2_SCRN_DISP_NONE);
 	vdp2_scrn_priority_set(VDP2_SCRN_NBG0, 0);
 	bitmap_fields_wait(2);
-	if (_banks_set(false)) {
-		bitmap_fields_wait(1);
-		bitmap_fill(VDP2_VRAM_ADDR(0, 0), 0, BITMAP_BYTES);
+	_planes_leave();
+	bitmap_fields_wait(1);
+	bitmap_fill(VDP2_VRAM_ADDR(0, 0), 0, BITMAP_PITCH * SCREEN_HEIGHT);
+}
+
+void
+bitmap_list_memory_set(void *memory, uint32_t size)
+{
+	_list_memory = memory;
+	_list_size = size;
+}
+
+void
+bitmap_sprites_room(uint32_t commands, uint32_t size, uint32_t tables)
+{
+	/* The list has its first tables and its end beside the sprites; its table 0 is Janus's, which wants one more even for no list. */
+	const uint32_t all = (commands != 0) ? (commands + DRAW_LIST_PREAMBLE_COUNT + DRAW_LIST_END_COUNT - 1) : 1;
+
+	if (commands == 0) {
+		draw_list_deinit();
+	}
+	vdp1_vram_partitions_set(all, size, 0, tables);
+	if (commands != 0) {
+		assert(BITMAP_LIST_SIZE(commands) <= _list_size);
+		(void)draw_list_memory_init(_list_memory, (uint16_t)(all + 1));
+	}
+	if (size != 0) {
+		const int cut = sprite_vram_init(BITMAP_BLOCK);
+
+		assert(cut == 0);
+		(void)cut;
+	} else {
+		sprite_vram_deinit();
 	}
 }
 
@@ -121,10 +145,8 @@ bitmap_sprites_set(void)
 {
 	vdp1_env_t env;
 
-	for (uint32_t i = 0; i < 8; i++) {
-		vdp2_sprite_priority_set((vdp2_sprite_register_t)i, 2);
-	}
-	vdp2_cram_offset_set(VDP2_SCRN_SPRITE, VDP2_CRAM_ADDR(SPRITE_PALETTE));
+	_sprites_priority_set(PRIORITY_SPRITES);
+	vdp2_cram_offset_set(VDP2_SCRN_SPRITE, VDP2_CRAM_ADDR(BITMAP_SPRITE_COLOURS));
 
 	/* As game/view.c's: eight bits a dot, which the 640-dot modes' frame buffer has (ST-013-R3 Table 4.2). */
 	vdp1_env_default_init(&env);
@@ -140,45 +162,30 @@ bitmap_sprites_set(void)
 void
 bitmap_sprites_leave(void)
 {
-	for (uint32_t i = 0; i < 8; i++) {
-		vdp2_sprite_priority_set((vdp2_sprite_register_t)i, 0);
-	}
+	_sprites_priority_set(0);
 	vdp2_cram_offset_set(VDP2_SCRN_SPRITE, VDP2_CRAM_ADDR(0));
-	(void)bitmap_list_start();
-	bitmap_list_send(BITMAP_LIST_FIRST);
+	draw_list_begin(NULL);
+	bitmap_list_send();
+	/* The list's own memory goes too: the game has use for it. */
+	bitmap_sprites_room(0, 0, 0);
 }
 
 void
-bitmap_sprite_put(vdp1_cmdt_t *command, uint32_t dots, uint32_t width, uint32_t height, int32_t x, int32_t y)
+bitmap_sprite_add(uint32_t dots, uint32_t width, uint32_t height, int32_t x, int32_t y)
 {
-	memset(command, 0, sizeof(*command));
-	vdp1_cmdt_normal_sprite_set(command);
 	/* No end code: 0xFF would be one (ST-013-R3 6.4), and tools/packtitle.py writes none anyway. */
-	vdp1_cmdt_draw_mode_set(command, (vdp1_cmdt_draw_mode_t){ .color_mode = VDP1_CMDT_CM_CB_256, .end_code_disable = 1 });
-	vdp1_cmdt_char_base_set(command, dots);
-	vdp1_cmdt_char_size_set(command, width, height);
-	command->cmd_xa = x;
-	command->cmd_ya = y;
-}
+	const draw_list_sprite_t sprite = { .form = DRAW_LIST_FORM_NORMAL, .points = { { .x = (int16_t)x, .y = (int16_t)y } }, .char_base = dots,
+	    .width = (uint16_t)width, .height = (uint16_t)height,
+	    .draw_mode = { .color_mode = VDP1_CMDT_CM_CB_256, .end_code_disable = 1 } };
 
-vdp1_cmdt_t *
-bitmap_list_start(void)
-{
-	memset(_list, 0, sizeof(_list));
-	vdp1_cmdt_system_clip_coord_set(&_list[0]);
-	vdp1_cmdt_vtx_system_clip_coord_set(&_list[0], (int16_vec2_t){ .x = SCREEN_WIDTH - 1, .y = SCREEN_HEIGHT - 1 });
-	vdp1_cmdt_local_coord_set(&_list[1]);
-	return _list;
+	(void)draw_list_sprite_add(&sprite, 0);
 }
 
 void
-bitmap_list_send(uint32_t count)
+bitmap_list_send(void)
 {
-	vdp1_cmdt_end_set(&_list[count]);
-	count++;
-	(void)vdp1_sync_draw_wait((uint16_t)count);
-	vdp1_sync_cmdt_put(_list, (uint16_t)count, 0);
-	vdp1_sync_render();
+	(void)vdp1_sync_draw_wait((uint16_t)(draw_list_count_get() + DRAW_LIST_END_COUNT));
+	draw_list_submit();
 	vdp1_sync();
 	vdp1_sync_wait();
 }

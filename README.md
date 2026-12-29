@@ -17,11 +17,14 @@ terms go with every copy; `patches/` is what is changed of its files.
 - **Light:** a cell's palette, one of 8, is its light level. A change writes names, not dots.
 - **Characters:** VDP1 sprites. The CPU takes each frame out of its CL2 through the light's table and cuts it by the walls in
   front. Both SH-2 share them. A picture changes 20 times a second, the game's rate; the scroll goes at 60.
+- **By Janus's liblayer2d:** the floor's place in the VDP2 (`page_plane.h`), the VDP1's list with the window and the HUD as runs that stay in
+  its memory (`draw_list.h`), the characters' pictures (`texture_cache.h`), and the title's letters (`text.h`). The program writes the dots and
+  the names itself.
 - **Windows and HUD:** VDP1 sprites over the rest. There is no panel under the game: it is made for a mouse.
 - **The life and the mana** are the original's orbs, the demon's and the angel's, cut out of its panel (`tools/orbs.py`). They stand at the
   sides with the spell and the belt between them. With a window open there are small ones, for the large ones would cover it: the HUD's
   plane is kept in parts, a sprite each, and only their places change. The large ones took 26 KB from the
-  characters' memory (`game/view.c`, `UNITS`: 186 of 1 KB, and 137 the most that a fight has used).
+  characters' memory (`game/view.c`, `PICTURES_SIZE`: 186 KB, and 76 the most that a fight has had on the screen).
 
 ## Measured
 
@@ -76,7 +79,8 @@ light and its characters by `game/view.c`. At most 100 monsters, 80 of the level
 - **The art** is in the cartridge, each frame packed by itself (Huffman, `tools/packart.py`, `notes/art-format.md`): the
   shareware's come to 3.9 MB, 60 % of their size. Level 4 takes 3.85 of the 4 MB, the logic's files and the tiles' included.
 - **A picture is made again only when it is another one**: another frame, another light, or it moved with a wall in front. Until then
-  it stays in the VDP1's memory, which is given out in units of 1 KB.
+  it stays in the VDP1's memory, which is given out by Janus's `texture_cache.h`: it stays while there is room, and
+  another one with the same frame, colours and walls has the same picture.
 - **The monsters' sprites** are pointers to nothing in the logic. The disc gives the game stand-ins from whose address come the kind, the
   animation and the direction, so the game's own code chooses each picture, a corpse's too.
 - **A door that opens** is another number in `dPiece`: the tiles about the ring are compared with the ones it was drawn with.
@@ -208,11 +212,9 @@ Not done: splitting gold; items over monster level 16 have no picture of their o
 
 Before all: `upstream/`, `data/`, `out/` and the discs aren't in the repository. The tools expect the emulator's checks of the
 other projects beside this folder (`D:/vs-cheviman`), whose paths are written in them. Janus goes in `janus/`, which isn't in the
-repository either: saturn-fullset's 9651dfd1c with the wait of https://github.com/cheviman/saturn-fullset/issues/1113 over it (without it the slave
-SH-2 runs some 300,000 instructions a frame for nothing, which a PC's emulator pays), installed there with a copy of its toolchain (`cmake --install <build> --prefix janus`);
-`JANUS=<folder>` takes another one, and the discs of 28-12-2026 are made with a later one so, in `janus-n32/` (saturn-fullset's 662ae7465,
-not pushed yet: #1113's wait is in it, and the zeros of the program's variables no longer come from the disc). An earlier one makes a disc that doesn't start in a chevoz from f594fbda on, whose CD block answers a
-setting sent too soon with WAIT (https://github.com/cheviman/saturn-fullset/issues/1107). After changing Janus the build's folder is
+repository either, installed there with a copy of its toolchain (`cmake --install <build> --prefix janus`); `JANUS=<folder>` takes another one.
+It has to have `page_plane.h`, the list's own memory and its kept runs, `text_width` and the discs' `ASSERTS` (saturn-fullset's aa95b78ca, of 29-12-2026,
+not in its main yet): the discs from then on are made with that one. `JOBS=<n>` makes fewer things at once than 14. After changing Janus the build's folder is
 cleaned first: ninja doesn't see that its libraries are others.
 
 	git clone https://github.com/diasurgical/devilutionx upstream/devilutionx

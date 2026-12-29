@@ -42,16 +42,17 @@ FOCUS_FRAMES, FOCUS_SIZE, FOCUS_WIDTH = 8, 42, 48
 
 # The room game/title.c is given, and what its in-place unpacking needs of it (place_check).
 ROOM = 0x200000
+# The file's blocks: the picture, the words, the logo's frames and the options' letters.
+BLOCK_LOGO, BLOCK_FONT = 2, 2 + LOGO_FRAMES
 FILE_MOST = 700 * 1024
 
-# The options' letters, as game/title.c has them: what it draws must fit in the logo's two places.
-SHADES = 32
+# The options' letters, as Janus's text.h takes them (game/title.c's font_t).
+SHADES = 16		# text.h's glyphs have 4 bits a dot, and 0 is nothing
 # ASCII's letters and Latin-1's; of these only the ones Spanish has keep their dots.
 GLYPHS = [chr(c) for c in range(32, 127)] + [chr(c) for c in range(0xA0, 0x100)]
 ACCENTS = "áéíóúüñÁÉÍÓÚÜÑ¿¡"
 # The menu, by language.
 MENUS = (("CONTINUE", "NEW GAME", "OPTIONS"), ("CONTINUAR", "NUEVA PARTIDA", "OPCIONES"))
-TEXT_WIDTH, TEXT_LINES = 440, 11
 # The CONTROLS page's: the pad at the left, and its lines beside it.
 PAD_LEFT, PAD_LINES_LEFT, PAD_LINES_WIDTH = 32, 324, 280
 # The menus' own gold and silver are too dark for small letters on a television: these are the game's, by the town's palette.
@@ -237,26 +238,37 @@ def character(rows, width, colours):
 
 
 def letters(colours):
-	"""The options' font: where each letter's columns begin, the two tables from shade to colour, and the dots."""
+	"""The options' font as Janus's text.h has one: the characters, their glyphs, the two tables from shade to colour, the widths and the
+	glyphs, every one in a box of the same size."""
 	page = font("24-00")
-	glyphs = [page[ord(c)] if c < "\x7f" or c in ACCENTS else (0, []) for c in GLYPHS]
-	rows = max(len(glyph) for _, glyph in glyphs)
-	used = [y for y in range(rows) if any(dot is not None for _, glyph in glyphs if y < len(glyph) for dot in glyph[y])]
-	shades = sorted({dot for _, glyph in glyphs for row in glyph for dot in row if dot is not None})
+	kept = [(ord(c), page[ord(c)]) for c in GLYPHS if c < "\x7f" or c in ACCENTS]
+	rows = max(len(glyph) for _, (_, glyph) in kept)
+	used = [y for y in range(rows) if any(dot is not None for _, (_, glyph) in kept if y < len(glyph) for dot in glyph[y])]
+	shades = sorted({dot for _, (_, glyph) in kept for row in glyph for dot in row if dot is not None})
 	assert len(shades) < SHADES, len(shades)
 	number = {None: 0, **{shade: i + 1 for i, shade in enumerate(shades)}}
 	with open(LETTERS_PALETTE, "rb") as f:
 		raw = f.read()
-	columns, dots = [0], bytearray()
-	for width, glyph in glyphs:
-		for y in range(used[0], used[-1] + 1):
-			dots += bytes(number[dot] for dot in (glyph[y] if y < len(glyph) else [None] * width))
-		columns.append(columns[-1] + width)
-	tables = b""
+	height = used[-1] + 1 - used[0]
+	# A glyph is a character of the VDP1's: a multiple of 8 dots across, and of 32 bytes in all (CMDSRCA).
+	across = max(width for _, (width, _) in kept) + 7 & ~7
+	down = height
+	while across * down // 2 % 32:
+		down += 1
+	dots = bytearray()
+	for _, (width, glyph) in kept:
+		for y in range(used[0], used[0] + down):
+			row = [number[dot] for dot in (glyph[y] if y < len(glyph) else [])]
+			row += [0] * (across - len(row))
+			dots += bytes(row[x] << 4 | row[x + 1] for x in range(0, across, 2))
+	tables = []
 	for name in ("white", "buttonface"):
 		table = translation(name)
-		tables += bytes([0] + [colours.place(tuple(raw[table[shade] * 3:table[shade] * 3 + 3])) for shade in shades]).ljust(SHADES, b"\0")
-	return struct.pack(">%dH" % (len(GLYPHS) + 1), *columns) + tables + dots, used[-1] + 1 - used[0]
+		tables += ([0] + [colours.place(tuple(raw[table[shade] * 3:table[shade] * 3 + 3])) for shade in shades] + [0] * SHADES)[:SHADES]
+	count = len(kept)
+	out = struct.pack(">4H%dI%dH%dH" % (count, count, len(tables)), count, across, down, across * down // 2, *(c for c, _ in kept), *range(count), *tables)
+	out += bytes(width for _, (width, _) in kept) + bytes(-count % 4)
+	return out + dots, height
 
 
 def build():
@@ -277,6 +289,9 @@ def build():
 	drawn = [(x, y) for frame in frames for y, row in enumerate(frame) for x, dot in enumerate(row) if dot != clear]
 	x0, x1 = min(p[0] for p in drawn), max(p[0] for p in drawn) + 1
 	y0, y1 = min(p[1] for p in drawn), max(p[1] for p in drawn) + 1
+	# Each half is a character, and one begins at each 32 bytes: the left one is LOGO_LEFT, 8 x 35, across.
+	y1 += -(y1 - y0) % 4
+	frames = [frame + [bytes([clear]) * logo_width] * (y1 - len(frame)) for frame in frames]
 	cut_width = (x1 - x0 + 7) & ~7
 	right_width = cut_width - LOGO_LEFT
 	assert 0 < right_width <= 504
@@ -295,8 +310,8 @@ def build():
 	def sprite(rows, width):
 		sprites.append((len(small_dots), width, len(rows)))
 		small_dots.extend(character(rows, width, colours))
-		# A character's address is in units of 8 bytes (CMDSRCA).
-		small_dots.extend(bytes(-len(small_dots) % 8))
+		# A character begins at each 32 bytes (CMDSRCA, ST-013-R3 6.5).
+		small_dots.extend(bytes(-len(small_dots) % 32))
 	for rows in lines[:4]:
 		sprite(rows, (len(rows[0]) + 7) & ~7)
 
@@ -321,9 +336,8 @@ def build():
 	focus = [SCREEN_WIDTH // 2 - half - FOCUS_GAP - FOCUS_WIDTH for half in halves] + [SCREEN_WIDTH // 2 + half + FOCUS_GAP for half in halves]
 	header = HEADER.pack(b"TTL1", (SCREEN_WIDTH - (x1 - x0)) // 2, LOGO_Y + y0, LOGO_LEFT, right_width, y1 - y0, PICTURE_HEIGHT, black,
 	    MENU_Y, MENU_PITCH, SHARE_Y, *focus, len(sprites), text_height)
-	assert TEXT_LINES * TEXT_WIDTH * text_height <= 2 * len(logo[0])
 
-	plain = [picture, bytes(small_dots), text] + logo
+	plain = [picture, bytes(small_dots)] + logo + [text]
 	with ThreadPoolExecutor(16) as pool:
 		packed = list(pool.map(lz4, plain))
 	for one, data in zip(packed, plain):
@@ -345,18 +359,19 @@ def build():
 	with open(OUT, "wb") as f:
 		f.write(out)
 	print("%s: %d bytes; %d colours in the sprites; logo %d x %d, %d bytes a frame; picture %d packed, words %d, logo %d" % (OUT, len(out),
-	    len(colours.list), x1 - x0, y1 - y0, len(logo[0]), len(packed[0]), len(packed[1]), sum(map(len, packed[3:]))))
-	print("the options' letters: %d rows, %d bytes, %d packed" % (text_height, len(text), len(packed[2])))
+	    len(colours.list), x1 - x0, y1 - y0, len(logo[0]), len(packed[0]), len(packed[1]), sum(map(len, packed[BLOCK_LOGO:BLOCK_FONT]))))
+	print("the options' letters: %d rows, %d bytes, %d packed" % (text_height, len(text), len(packed[BLOCK_FONT])))
 
 
 def place_check(data, plain):
 	"""game/title.c reads the file to the room's end and unpacks from the room's start: nothing unpacked may reach what is not read
-	yet. The picture and the words go to the start each, the options' letters to the heap, the logo's frames one after the other."""
+	yet. The picture and the words go to the start each, the logo's frames one after the other, and the options' letters after them."""
 	load = ROOM - ((len(data) + 2047) & ~2047)
 	entries = HEADER.unpack_from(data)[-2]
 	at = HEADER.size + entries * SPRITE.size
 	places = [BLOCK.unpack_from(data, at + i * BLOCK.size)[0] for i in range(len(plain))]
-	ends = [len(plain[0]), len(plain[1]), 0] + [(i + 1) * len(plain[3]) for i in range(len(plain) - 3)]
+	frames = [(i + 1) * len(plain[BLOCK_LOGO]) for i in range(LOGO_FRAMES)]
+	ends = [len(plain[0]), len(plain[1])] + frames + [((frames[-1] + 3) & ~3) + len(plain[BLOCK_FONT])]
 	for i, (place, end) in enumerate(zip(places, ends)):
 		assert end <= load + place, "block %d would be unpacked over itself: %d, %d" % (i, end, load + place)
 
@@ -371,7 +386,7 @@ def show():
 	at = HEADER.size
 	sprites = [SPRITE.unpack_from(data, at + i * SPRITE.size) for i in range(count)]
 	at += count * SPRITE.size
-	blocks = [BLOCK.unpack_from(data, at + i * BLOCK.size) for i in range(3 + LOGO_FRAMES)]
+	blocks = [BLOCK.unpack_from(data, at + i * BLOCK.size) for i in range(BLOCK_FONT + 1)]
 	at += len(blocks) * BLOCK.size
 	palettes = struct.unpack_from(">512H", data, at)
 	def colour(value):
@@ -400,7 +415,7 @@ def show():
 		spanish = name == "continuar"
 		focus_left, focus_right = (spanish_left, spanish_right) if spanish else (english_left, english_right)
 		image = back.copy()
-		dots = parts[3 + frame]
+		dots = parts[BLOCK_LOGO + frame]
 		put(image, dots[:left_width * logo_height], left_width, logo_height, logo_x, logo_y)
 		put(image, dots[left_width * logo_height:], right_width, logo_height, logo_x + left_width, logo_y)
 		first = 1 if name == "first" else 0
@@ -415,18 +430,20 @@ def show():
 		print("out/title/%s.png" % name)
 	# The options' CONTROLS page, by game/title.c's numbers, with C chosen.
 	image = back.point(lambda value: max(0, value - 110))
-	columns = struct.unpack_from(">%dH" % (len(GLYPHS) + 1), parts[2])
-	tables = parts[2][2 * (len(GLYPHS) + 1):]
-	letter_dots = tables[2 * SHADES:]
+	letters_part = parts[BLOCK_FONT]
+	count, across, down, size = struct.unpack_from(">4H", letters_part)
+	chars = struct.unpack_from(">%dI" % count, letters_part, 8)
+	tables = struct.unpack_from(">%dH" % (2 * SHADES), letters_part, 8 + 6 * count)
+	widths = letters_part[8 + 6 * count + 4 * SHADES:][:count]
+	letter_dots = letters_part[8 + 6 * count + 4 * SHADES + (count + 3 & ~3):]
 	def width_of(text):
-		return sum(columns[GLYPHS.index(c) + 1] - columns[GLYPHS.index(c)] + 1 for c in text)
+		return sum(widths[chars.index(ord(c))] + 1 for c in text)
 	def write(text, x, y, gold):
 		for c in text:
-			n = GLYPHS.index(c)
-			width = columns[n + 1] - columns[n]
-			place = columns[n] * text_height
-			put(image, bytes(tables[gold * SHADES + dot] for dot in letter_dots[place:place + width * text_height]), width, text_height, x, y - text_height // 2)
-			x += width + 1
+			n = chars.index(ord(c))
+			glyph = bytes(dot for byte in letter_dots[n * size:(n + 1) * size] for dot in (byte >> 4, byte & 15))
+			put(image, bytes(tables[gold * SHADES + dot] for dot in glyph), across, down, x, y - text_height // 2)
+			x += widths[n] + 1
 	from packlang import OWN
 	rows = [("A", "Attack, talk"), ("B", "Use, pick up"), ("C", "Cast spell"), ("X", "Healing potion"), ("Y", "Mana potion"), ("Z", "Inventory"),
 	    ("L", "Stand ground"), ("R", "Other spell"), ("Original controls", None), ("Back", None)]

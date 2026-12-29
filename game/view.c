@@ -2,12 +2,14 @@
  *    Name:         view.c
  *    Description:  view.h's work. The floor and the walls are NBG0, 8x8 cells of 256 colours: a ring of 704x480 dots where only the
  *                  parts that come in at an edge are drawn. A cell's palette, one of 8, is its light, so a light changes by writing
- *                  names and no dot. The VDP1 draws what stands on the tiles, and the windows and the HUD over it: the two SH-2 take each
- *                  picture out of the cartridge, cut it by the walls in front and leave it in the VDP1's memory, where it stays
- *                  until it is another one. In the 640-dot modes the frame buffer has 8 bits a dot (ST-013-R3 Table 4.2), so a
- *                  sprite has the first palette's colours and its light goes in its dots.
- *    Version:      0.1.0
+ *                  names and no dot: Janus's page_plane.h places it and leaves the writing to here. The VDP1 draws what stands on the
+ *                  tiles, and the windows and the HUD over it, by draw_list.h: the two SH-2 take each picture out of the cartridge, cut
+ *                  it by the walls in front and leave it in the VDP1's memory, which is texture_cache.h's: it stays there while there
+ *                  is room, for whoever has the same one. In the 640-dot modes the frame buffer has 8 bits a dot (ST-013-R3 Table 4.2),
+ *                  so a sprite has the first palette's colours and its light goes in its dots.
+ *    Version:      0.2.0
  *    Created:      26-12-2026
+ *    Modified:     29-12-2026 (0.2.0: the plane, the list and the pictures by Janus's liblayer2d)
  *    Author:       Sebastian Toyos
  *
  *    The game blends the walls of the hero's room with what is behind them. Here every other dot of it is left (_block_cut): the walls
@@ -20,8 +22,10 @@
 #include <janus.h>
 #include <cpu/job.h>
 #include <dbgio.h>
+#include <draw_list.h>
 #include <mm/lwram.h>
-#include <plane_banks.h>
+#include <page_plane.h>
+#include <texture_cache.h>
 
 #include "ui.h"
 #include "view.h"
@@ -55,26 +59,37 @@
 /* VDP2 VRAM: the ring in A0, A1 and the first 74 KB of B0, and its names in B1. It is the only plane: what is over the view is the VDP1's,
  * for a second one's cells would take the last timings the CPU has to write the light's names in (ST-058-R2 section 3.2). */
 #define CELL_SIZE		64
-#define RING_VRAM		VDP2_VRAM_ADDR(0, 0)
-#define NAMES_VRAM		VDP2_VRAM_ADDR(3, 0)
+#define CELLS_BANK		0
+#define NAMES_BANK		3
+#define NAMES_BANK_KEPT		0x10000	/* its second half has COLOURS_VRAM and BACK_VRAM */
+#define PLANE_PAGES		2	/* side by side: the ring is wider than one */
 #define BACK_VRAM		VDP2_VRAM_ADDR(3, 0x1FFFE)
-#define PAGE_CELLS		64
+#define PAGE_CELLS		PAGE_PLANE_PAGE_NAMES
 #define PAGE_NAMES		(PAGE_CELLS * PAGE_CELLS)
 /* A name of two words (ST-058-R2 section 4.6): the palette in bits 22 to 16, of which 256 colours take the high three. */
 #define NAME_LEVEL		20
 
-/* The VDP1's memory, in units of 1 KB: a picture takes the ones it needs. */
-#define UNIT_SIZE		1024
-#define UNITS			186	/* 137 at the most in a fight of level 2; the orbs took what there was from here to 212 */
-#define UNIT_NONE		0xFFFF
+/* The VDP1's memory for the pictures: 76 KB at the most are on the screen in a fight of level 2, and the rest keeps the last ones. */
+#define PICTURES_SIZE		(186 * 1024)
+#define TEXTURES		128
+#define TEXTURES_KEPT		TEXTURE_CACHE_KEPT_FRAMES_DEFAULT
+/* A picture's key: its frame, its colours and where the walls cut it. No address of the work RAMs or the cartridge has the high four bits
+ * (SH7604's cached area), and they have what else makes it another one. */
+#define KEY_HIGH		28
+#define KEY_HIGH_MASK		0xFU
+#define KEY_TOP			14	/* a place in the plane is under 1 << 14, across and down */
 #define PICTURE_ROOM		7424	/* every character's; a few objects are larger */
 #define PICTURE_LARGE		12288	/* 104 x 111, the largest object's */
 #define HELD_MAX		VIEW_THINGS
 #define HELD_NONE		0xFF
-#define COMMANDS		(VIEW_THINGS + 3)
+/* The frame's list: the things, or the loading's picture, and the two runs of tables that stay in the VDP1's memory. */
+#define LIST_TABLES		(DRAW_LIST_PREAMBLE_COUNT + VIEW_THINGS + 2 + DRAW_LIST_END_COUNT)
+#define DEPTH_THINGS		2	/* the farthest; those of one depth are drawn in the order they are added */
+#define DEPTH_WINDOW		1
+#define DEPTH_OVER		0
 /* The window over the view, a plane of 640 dots a line: a sprite's lines follow each other in the memory, so each line of it is one, or
- * two where it is wider than a sprite may be (504 dots, ST-013-R3 section 6.4). Behind the characters, and its list behind the view's. */
-#define WINDOW_COMMANDS		((VIEW_WINDOW_HEIGHT * 2) + 2)
+ * two where it is wider than a sprite may be (504 dots, ST-013-R3 section 6.4). They are written when the window's place changes. */
+#define WINDOW_TABLES		(VIEW_WINDOW_HEIGHT * 2)
 #define WINDOW_HALF		320
 #define WINDOW_WIDEST		504
 #define WINDOW_TOP		40	/* its first row on the screen, under the sections' line */
@@ -82,20 +97,13 @@
  * two sprites, its halves, one after the other in the memory. */
 #define TABS_TOP		16
 #define HUD_TOP			380
-#define HUD_COMMANDS		9	/* the line's two halves, the plane's six parts and the end; with the orbs they are fewer */
+#define OVER_TABLES		8	/* the line's two halves and the plane's six parts; with the orbs they are fewer */
 #define OVER_ROWS		(VIEW_WINDOW_HEIGHT + VIEW_TABS_HEIGHT + VIEW_HUD_HEIGHT)
 #define ORB_SIZE		(VIEW_ORB_WIDTH * VIEW_ORB_HEIGHT)
 #define ORB_LEFT		15	/* and the other one's right is as far from its side */
 #define ORB_TOP			(SCREEN_HEIGHT - VIEW_ORB_HEIGHT)
 #define ORB_GAP			8	/* between the spell and the belt */
 #define HALF_WIDTH		320
-
-/* CMDCTRL and CMDPMOD (ST-013-R3, chapters 5 and 6): 256 colours from a bank, and 255 a colour and not an end code. */
-#define CTRL_SYSTEM_CLIP	0x0009
-#define CTRL_LOCAL		0x000A
-#define CTRL_END		0x8000
-#define CTRL_SKIP_ASSIGN	0x5000	/* not drawn, and on to CMDLINK's */
-#define MODE_SPRITE		0x00A0
 
 #define PRIORITY_MAP		2
 #define PRIORITY_SPRITES	3
@@ -133,20 +141,22 @@ typedef struct screen {
 	uint32_t magic, palettes, lights, black;
 } screen_t;
 
-/* A picture in the VDP1's memory, and what it was made from. */
+/* The picture that a thing had in the last frame, and what it was made from. */
 typedef struct held {
 	const art_frame_t *frame;	/* NULL: nothing */
 	const uint8_t *table;
 	int16_t left, top;		/* its tile's box */
 	int16_t draw_x, draw_y;		/* the picture's corner from there */
-	uint16_t number, unit, change;
-	uint8_t units, w, h;
+	texture_cache_entry_t *texture;	/* the last frame used it, so it is still there in this one */
+	uint16_t number, change;
+	uint8_t w, h;
 	bool cut, seen;
 } held_t;
 
 typedef struct draw {
 	const view_thing_t *thing;
 	const held_t *held;
+	uint32_t to;			/* in the VDP1's memory */
 	bool done;
 } draw_t;
 
@@ -182,23 +192,25 @@ static uint8_t _sorted[VIEW_THINGS];
 static uint32_t _thing_count;
 static held_t _held[HELD_MAX];
 static uint8_t _held_of[VIEW_NUMBERS];
-static uint8_t _units[UNITS];
-static uint32_t _units_used;
-static struct { uint16_t unit; uint8_t units; } _retired[HELD_MAX * 2];
-static uint32_t _retired_count;
+static texture_cache_t _textures;
+static texture_cache_entry_t _texture_records[TEXTURES];
+static uint32_t _remade_number = VIEW_NUMBERS, _remade;	/* the thing whose art is other bytes at the same place, and how many times */
 static draw_t _draws[VIEW_THINGS];
 static uint32_t _draw_count;
 static volatile int32_t _ends[2] __aligned(16);	/* the draw each CPU is at, the slave from the first and the master from the last */
-static uint32_t _characters;
-static uint32_t _window_dots, _window_list, _tabs_dots, _hud_dots, _orb_dots, _hud_list;
+static uint32_t _window_dots, _tabs_dots, _hud_dots, _orb_dots;
+static draw_list_kept_t _window_run, _over_run;
 static bool _cut_on, _map_hidden;
 static uint32_t _cut_dots, _cut_bar, _cut_line;
 static uint8_t _cut_colour;
-static bool _window_on, _window_new, _tabs_on;
+static bool _window_new, _tabs_on;
 static view_hud_t _hud_on;
 static int32_t _window_x, _window_y, _window_w, _window_h;
 
-static vdp1_cmdt_t _list[COMMANDS] __aligned(32);
+static uint8_t _list_memory[DRAW_LIST_MEMORY_SIZE(LIST_TABLES)] __aligned(DRAW_LIST_MEMORY_ALIGN);
+static page_plane_t _plane;
+static volatile uint32_t *_cells, *_names;	/* the plane's, in the VDP2's memory */
+static uint32_t _cell_first;			/* the first cell's number in a name */
 static uint32_t _shown;		/* the field the last list was taken at */
 
 static void
@@ -407,10 +419,10 @@ _part_names(int32_t column, int32_t row, uint32_t key)
 {
 	const uint32_t x = (uint32_t)column * 4, y = (uint32_t)row * 2;
 	const uint32_t place_x = (uint32_t)column % RING_COLUMNS, place_y = (uint32_t)row % RING_ROWS;
-	uint32_t number = ((place_y * 2 * RING_CELLS_X) + (place_x * 4)) * 2;
+	uint32_t number = _cell_first + (((place_y * 2 * RING_CELLS_X) + (place_x * 4)) * 2);
 	const uint32_t own = (key & 0xF) << NAME_LEVEL, other = (key >> 4) << NAME_LEVEL;
 	const uint8_t *corner = _corner[((row & 1) * 2) + (column & 1)];
-	volatile uint32_t *name = (volatile uint32_t *)NAMES_VRAM + (((x >> 6) & 1) * PAGE_NAMES) + ((y & 63) * PAGE_CELLS) + (x & 63);
+	volatile uint32_t *name = _names + (((x / PAGE_CELLS) % PLANE_PAGES) * PAGE_NAMES) + ((y % PAGE_CELLS) * PAGE_CELLS) + (x % PAGE_CELLS);
 
 	for (uint32_t line = 2; line != 0; line--) {
 		name[0] = (number + 0) | ((corner[0] != 0) ? other : own);
@@ -428,7 +440,7 @@ _part_names(int32_t column, int32_t row, uint32_t key)
 static inline void
 _cell_write(uint32_t x, uint32_t y, const uint8_t *from, uint32_t pitch)
 {
-	volatile uint32_t *to = (volatile uint32_t *)(RING_VRAM + ((((y % RING_CELLS_Y) * RING_CELLS_X) + (x % RING_CELLS_X)) * CELL_SIZE));
+	volatile uint32_t *to = _cells + ((((y % RING_CELLS_Y) * RING_CELLS_X) + (x % RING_CELLS_X)) * (CELL_SIZE / sizeof(uint32_t)));
 
 	for (uint32_t n = 8; n != 0; n--, from += pitch) {
 		*to++ = ((const uint32_t *)from)[0];
@@ -542,6 +554,22 @@ _seen_make(uint32_t place)
 	return _map.pieces[place] | ((uint32_t)_map.specials[place] << 11);
 }
 
+/* Takes out the pictures that no list has any more: the ones cut by walls that are others now, or all of them. So the count that tells the
+ * old from the new in a key may begin again. */
+static void
+_textures_sweep(bool all)
+{
+	const uint32_t frame = texture_cache_frame_get(&_textures);
+	texture_cache_entry_t *next;
+
+	for (texture_cache_entry_t *texture = texture_cache_above(&_textures, NULL); texture != NULL; texture = next) {
+		next = texture_cache_above(&_textures, texture);
+		if (((frame - texture->used_at) >= TEXTURES_KEPT) && (all || ((texture->key[2] & ((1UL << KEY_HIGH) - 1)) != 0))) {
+			texture_cache_remove(&_textures, texture);
+		}
+	}
+}
+
 /* The pieces that touch the ring against the ones it was drawn with: a door that opens is another piece. */
 static void
 _pieces_check(void)
@@ -577,7 +605,10 @@ _pieces_check(void)
 		memcpy(_open, _map.rooms_open, sizeof(_open));
 		changed = true;
 	}
-	_change += changed ? 1 : 0;
+	if (changed) {
+		_change++;
+		_textures_sweep(false);
+	}
 }
 
 /* Dots from x on, all or every other one. */
@@ -677,46 +708,18 @@ _walls_cut(uint8_t *picture, const view_thing_t *thing, int32_t left, int32_t to
 	return false;
 }
 
-static uint32_t
-_units_take(uint32_t count)
+/* The thing's picture as it is now: the one that the memory has, or room for it, and then it is to be made. NULL: no room. */
+static texture_cache_entry_t *
+_texture_get(const view_thing_t *thing, int32_t left, int32_t top, bool cut, bool *made)
 {
-	static uint32_t next;
-	uint32_t at = next, run = 0;
+	const uint32_t remade = (thing->number == _remade_number) ? (_remade & KEY_HIGH_MASK) : 0;
+	const uint32_t frame = (uint32_t)(uintptr_t)thing->frame | (cut ? (((uint32_t)(thing->x + thing->y) & KEY_HIGH_MASK) << KEY_HIGH) : 0);
+	const uint32_t table = (uint32_t)(uintptr_t)thing->table | (cut ? (((uint32_t)_change & KEY_HIGH_MASK) << KEY_HIGH) : 0);
+	const uint32_t place = (cut ? ((uint32_t)left | ((uint32_t)top << KEY_TOP)) : 0) | (remade << KEY_HIGH);
+	texture_cache_entry_t *texture = texture_cache_find(&_textures, frame, table, place);
 
-	for (uint32_t tries = UNITS + count; tries != 0; tries--) {
-		if (at == UNITS) {
-			at = run = 0;
-		}
-		run = (_units[at] == 0) ? (run + 1) : 0;
-		at++;
-		if (run == count) {
-			memset(&_units[at - count], 1, count);
-			next = at;
-			_units_used += count;
-			VIEW_COUNT(view_figures.units_worst = (_units_used > view_figures.units_worst) ? _units_used : view_figures.units_worst);
-			return at - count;
-		}
-	}
-	return UNIT_NONE;
-}
-
-/* The last list still shows the picture: its units are free when the next one has been taken. */
-static void
-_held_retire(held_t *held)
-{
-	_retired[_retired_count].unit = held->unit;
-	_retired[_retired_count++].units = held->units;
-	held->frame = NULL;
-}
-
-static void
-_retired_free(void)
-{
-	for (uint32_t i = 0; i < _retired_count; i++) {
-		memset(&_units[_retired[i].unit], 0, _retired[i].units);
-		_units_used -= _retired[i].units;
-	}
-	_retired_count = 0;
+	*made = texture != NULL;
+	return *made ? texture : texture_cache_add(&_textures, frame, table, place, (uint32_t)thing->frame->w * thing->frame->h);
 }
 
 static held_t *
@@ -741,7 +744,7 @@ _held_get(const view_thing_t *thing)
 static void
 _things_place(void)
 {
-	uint32_t shown = 0;
+	uint32_t shown = 0, used __unused = 0;
 
 	_draw_count = 0;
 	for (uint32_t i = 0; i < _thing_count; i++) {
@@ -763,32 +766,34 @@ _things_place(void)
 			cut = _walls_cut(NULL, thing, thing->left + draw_x, thing->top + draw_y, frame->w, frame->h);
 		}
 		if (!same || (moved && (cut || held->cut))) {
-			const uint32_t units = (((uint32_t)frame->w * frame->h) + UNIT_SIZE - 1) / UNIT_SIZE;
-			const uint32_t unit = _units_take(units);
+			bool made;
+			texture_cache_entry_t * const texture = _texture_get(thing, thing->left, thing->top, cut, &made);
 
-			if (unit == UNIT_NONE) {
+			if (texture == NULL) {
 				/* The old picture, if there is one, for a frame more. */
 				VIEW_COUNT(view_figures.no_room++);
 				if (held->frame == NULL) {
 					continue;
 				}
+				texture_cache_use(&_textures, held->texture);
 			} else {
-				if (held->frame != NULL) {
-					_held_retire(held);
-				}
 				held->frame = frame;
 				held->table = thing->table;
-				held->unit = (uint16_t)unit;
-				held->units = (uint8_t)units;
+				held->texture = texture;
 				held->w = frame->w;
 				held->h = frame->h;
 				held->draw_x = (int16_t)draw_x;
 				held->draw_y = (int16_t)draw_y;
 				held->cut = cut;
-				_draws[_draw_count++] = (draw_t){ .thing = thing, .held = held, .done = false };
-				VIEW_COUNT(view_figures.dots += (uint32_t)frame->w * frame->h);
+				if (!made) {
+					_draws[_draw_count++] = (draw_t){ .thing = thing, .held = held, .to = (uint32_t)(uintptr_t)texture->vram, .done = false };
+					VIEW_COUNT(view_figures.dots += (uint32_t)frame->w * frame->h);
+				}
 			}
+		} else {
+			texture_cache_use(&_textures, held->texture);
 		}
+		VIEW_COUNT(used += held->texture->size);
 		held->left = thing->left;
 		held->top = thing->top;
 		held->change = _change;
@@ -804,11 +809,10 @@ _things_place(void)
 		_sorted[place] = (uint8_t)i;
 	}
 	for (uint32_t i = 0; i < HELD_MAX; i++) {
-		if (!_held[i].seen && (_held[i].frame != NULL)) {
-			_held_retire(&_held[i]);
-		}
+		_held[i].frame = _held[i].seen ? _held[i].frame : NULL;
 		_held[i].seen = false;
 	}
+	VIEW_COUNT(view_figures.units_worst = ((used / 1024) > view_figures.units_worst) ? (used / 1024) : view_figures.units_worst);
 	VIEW_COUNT(view_figures.things += shown);
 	VIEW_COUNT(view_figures.things_worst = (shown > view_figures.things_worst) ? shown : view_figures.things_worst);
 	VIEW_COUNT(view_figures.pictures += _draw_count);
@@ -841,7 +845,7 @@ _draw_make(draw_t *draw, uint8_t *picture, bool timed)
 		_time_begin(&time);
 	}
 
-	volatile uint32_t *to = (volatile uint32_t *)(_characters + ((uint32_t)held->unit * UNIT_SIZE));
+	volatile uint32_t *to = (volatile uint32_t *)draw->to;
 	const uint32_t *from = (const uint32_t *)picture;
 
 	for (uint32_t n = size / 8; n != 0; n--) {
@@ -909,48 +913,39 @@ _draws_rest(void)
 	}
 }
 
-/* The view's list goes on in the window's, or in what is over both. */
-static uint32_t
-_list_end(uint32_t count)
+/* A sprite of 256 colours, with 255 a colour and not an end code (ST-013-R3 section 6.4). */
+static draw_list_sprite_t
+_sprite_make(uint32_t dots, int32_t w, int32_t h, int32_t x, int32_t y)
 {
-	vdp1_cmdt_t * const command = &_list[count - 1];
-
-	command->cmd_ctrl = _cut_on ? CTRL_END : CTRL_SKIP_ASSIGN;
-	command->cmd_link = (uint16_t)(((_window_on ? _window_list : _hud_list) & 0x7FFFF) / 8);
-	return count;
+	return (draw_list_sprite_t){ .form = DRAW_LIST_FORM_NORMAL, .points = { { .x = (int16_t)x, .y = (int16_t)y } }, .char_base = dots,
+	    .width = (uint16_t)w, .height = (uint16_t)h, .draw_mode = { .color_mode = VDP1_CMDT_CM_CB_256, .end_code_disable = 1 } };
 }
 
-static uint32_t
+static void
+_run_put(draw_list_kept_t *run, uint32_t dots, int32_t w, int32_t h, int32_t x, int32_t y)
+{
+	const draw_list_sprite_t sprite = _sprite_make(dots, w, h, x, y);
+
+	(void)draw_list_kept_sprite_add(run, &sprite);
+}
+
+/* The things from the back to the front, the window, and what is over both. */
+static void
 _list_make(void)
 {
-	vdp1_cmdt_t *command = &_list[2];
-
-	for (uint32_t i = 0; i < _thing_count; i++, command++) {
+	draw_list_begin(NULL);
+	for (uint32_t i = 0; i < _thing_count; i++) {
 		const view_thing_t * const thing = &_things[_sorted[i]];
 		const held_t * const held = &_held[_held_of[thing->number]];
+		const draw_list_sprite_t sprite = _sprite_make((uint32_t)(uintptr_t)held->texture->vram, held->w, held->h,
+		    thing->left + held->draw_x - _camera_x, thing->top + held->draw_y - _camera_y);
 
-		command->cmd_pmod = MODE_SPRITE;
-		command->cmd_ctrl = 0;
-		command->cmd_srca = (uint16_t)(((_characters & 0x7FFFF) + ((uint32_t)held->unit * UNIT_SIZE)) / 8);
-		command->cmd_size = (uint16_t)(((uint32_t)(held->w / 8) << 8) | held->h);
-		command->cmd_xa = (int16_t)(thing->left + held->draw_x - _camera_x);
-		command->cmd_ya = (int16_t)(thing->top + held->draw_y - _camera_y);
+		(void)draw_list_sprite_add(&sprite, DEPTH_THINGS);
 	}
-	return _list_end(_thing_count + 3);
-}
-
-static volatile uint16_t *
-_window_command(volatile uint16_t *to, uint16_t ctrl, uint32_t source, int32_t w, int32_t h, int32_t x, int32_t y)
-{
-	to[0] = ctrl;
-	to[1] = (uint16_t)((_hud_list & 0x7FFFF) / 8);
-	to[2] = MODE_SPRITE;
-	to[3] = 0;
-	to[4] = (uint16_t)((source & 0x7FFFF) / 8);
-	to[5] = (uint16_t)(((uint32_t)(w / 8) << 8) | (uint32_t)h);
-	to[6] = (uint16_t)x;
-	to[7] = (uint16_t)y;
-	return to + 16;
+	if (_window_w > 0) {
+		(void)draw_list_kept_add(&_window_run, DEPTH_WINDOW);
+	}
+	(void)draw_list_kept_add(&_over_run, DEPTH_OVER);
 }
 
 /* The HUD's plane is kept in the parts that it has, each a sprite with its own dots, in cells of 8 x 8: so the VDP1 draws none of what is
@@ -997,73 +992,65 @@ _part_cell(uint32_t column, uint32_t row, uint32_t *pitch)
 	return 0;
 }
 
-static volatile uint16_t *
-_part_put(volatile uint16_t *to, uint32_t part, int32_t x, int32_t y)
+static void
+_part_put(uint32_t part, int32_t x, int32_t y)
 {
-	return _window_command(to, 0, _part_dots(part), _hud_parts[part].w * 8, _hud_parts[part].h * 8, x, y);
+	_run_put(&_over_run, _part_dots(part), _hud_parts[part].w * 8, _hud_parts[part].h * 8, x, y);
 }
 
 /* The orbs at the sides, the spell and the belt in the middle between them, and the words over the belt. */
-static volatile uint16_t *
-_orbs_make(volatile uint16_t *to)
+static void
+_orbs_make(void)
 {
 	static const ui_box spell = UI_SPELL_BOX, belt = UI_BELT_BOX, info = UI_INFO_BOX;
 	const int32_t left = (VIEW_WIDTH - (spell.w + ORB_GAP + belt.w)) / 2, belt_left = left + spell.w + ORB_GAP;
 
-	to = _part_put(to, PART_SPELL, left, HUD_TOP);
-	to = _part_put(to, PART_BELT, belt_left - (belt.x - (_hud_parts[PART_BELT].x * 8)), HUD_TOP + (_hud_parts[PART_BELT].y * 8));
+	_part_put(PART_SPELL, left, HUD_TOP);
+	_part_put(PART_BELT, belt_left - (belt.x - (_hud_parts[PART_BELT].x * 8)), HUD_TOP + (_hud_parts[PART_BELT].y * 8));
 	if (_hud_on == VIEW_HUD_ORBS) {
-		to = _part_put(to, PART_INFO, belt_left + ((belt.w - info.w) / 2), HUD_TOP + belt.y - info.h - 2);
+		_part_put(PART_INFO, belt_left + ((belt.w - info.w) / 2), HUD_TOP + belt.y - info.h - 2);
 	}
-	to = _window_command(to, 0, _orb_dots, VIEW_ORB_WIDTH, VIEW_ORB_HEIGHT, ORB_LEFT, ORB_TOP);
-	return _window_command(to, 0, _orb_dots + ORB_SIZE, VIEW_ORB_WIDTH, VIEW_ORB_HEIGHT, VIEW_WIDTH - ORB_LEFT - VIEW_ORB_WIDTH, ORB_TOP);
+	_run_put(&_over_run, _orb_dots, VIEW_ORB_WIDTH, VIEW_ORB_HEIGHT, ORB_LEFT, ORB_TOP);
+	_run_put(&_over_run, _orb_dots + ORB_SIZE, VIEW_ORB_WIDTH, VIEW_ORB_HEIGHT, VIEW_WIDTH - ORB_LEFT - VIEW_ORB_WIDTH, ORB_TOP);
 }
 
 /* What is over the view and the window. */
 static void
 _over_make(void)
 {
-	volatile uint16_t *to = (volatile uint16_t *)_hud_list;
-
-	for (int32_t half = 0; half < 2; half++) {
-		if (_tabs_on) {
-			to = _window_command(to, 0, _tabs_dots + (uint32_t)(half * HALF_WIDTH * VIEW_TABS_HEIGHT), HALF_WIDTH, VIEW_TABS_HEIGHT,
-			    half * HALF_WIDTH, TABS_TOP);
-		}
+	draw_list_kept_begin(&_over_run);
+	for (int32_t half = 0; _tabs_on && (half < 2); half++) {
+		_run_put(&_over_run, _tabs_dots + (uint32_t)(half * HALF_WIDTH * VIEW_TABS_HEIGHT), HALF_WIDTH, VIEW_TABS_HEIGHT, half * HALF_WIDTH,
+		    TABS_TOP);
 	}
 	if (_hud_on == VIEW_HUD_PLANE) {
 		for (uint32_t i = 0; i < PARTS; i++) {
-			to = _part_put(to, i, _hud_parts[i].x * 8, HUD_TOP + (_hud_parts[i].y * 8));
+			_part_put(i, _hud_parts[i].x * 8, HUD_TOP + (_hud_parts[i].y * 8));
 		}
 	} else if (_hud_on >= VIEW_HUD_ORBS) {
-		to = _orbs_make(to);
+		_orbs_make();
 	}
-	(void)_window_command(to, CTRL_END, 0, 0, 0, 0, 0);
+	draw_list_kept_end(&_over_run);
 }
 
-/* The window's list, once for each place it has, and what is over it. The VDP1 isn't drawing. */
+/* The window's tables, once for each place it has, and what is over it. The VDP1 isn't drawing: each run has one place. */
 static void
 _window_make(void)
 {
-	volatile uint16_t *to = (volatile uint16_t *)_window_list;
-
 	_window_new = false;
-	_window_on = _window_w > 0;
 	_over_make();
-	if (!_window_on) {
-		return;
-	}
-	for (int32_t y = _window_y; y < (_window_y + _window_h); y++) {
+	draw_list_kept_begin(&_window_run);
+	for (int32_t y = _window_y; (_window_w > 0) && (y < (_window_y + _window_h)); y++) {
 		const uint32_t line = _window_dots + (uint32_t)(y * VIEW_WIDTH);
 
 		if (_window_w <= WINDOW_WIDEST) {
-			to = _window_command(to, 0, line + (uint32_t)_window_x, _window_w, 1, _window_x, WINDOW_TOP + y);
+			_run_put(&_window_run, line + (uint32_t)_window_x, _window_w, 1, _window_x, WINDOW_TOP + y);
 		} else {
-			to = _window_command(to, 0, line, WINDOW_HALF, 1, 0, WINDOW_TOP + y);
-			to = _window_command(to, 0, line + WINDOW_HALF, WINDOW_HALF, 1, WINDOW_HALF, WINDOW_TOP + y);
+			_run_put(&_window_run, line, WINDOW_HALF, 1, 0, WINDOW_TOP + y);
+			_run_put(&_window_run, line + WINDOW_HALF, WINDOW_HALF, 1, WINDOW_HALF, WINDOW_TOP + y);
 		}
 	}
-	(void)_window_command(to, CTRL_SKIP_ASSIGN, 0, 0, 0, 0, 0);
+	draw_list_kept_end(&_window_run);
 }
 
 uint8_t *
@@ -1157,7 +1144,7 @@ view_over_set(bool tabs, view_hud_t hud)
 /* In double-density interlace the VDP1 changes its frame buffers every field and draws a field's lines at a time: a list sent now
  * is drawn after the next V blank and seen after the one that follows, and that one is the scroll's. */
 static void
-_show(uint32_t count)
+_show(void)
 {
 	cpu_perf_t time;
 
@@ -1165,13 +1152,11 @@ _show(uint32_t count)
 	while ((view_fields - _shown) < (FIELDS_FRAME - 1)) {
 	}
 	vdp2_sync_wait();
-	(void)vdp1_sync_draw_wait((uint16_t)count);
+	(void)vdp1_sync_draw_wait((uint16_t)(draw_list_count_get() + DRAW_LIST_END_COUNT));
 	if (_window_new) {
 		_window_make();
-		count = _list_end(count);
 	}
-	vdp1_sync_cmdt_put(_list, (uint16_t)count, 0);
-	vdp1_sync_render();
+	draw_list_submit();
 	vdp1_sync();
 	vdp1_sync_wait();
 	_time_end(&time, VIEW_WAIT);
@@ -1198,8 +1183,8 @@ view_frame_start(void)
 	static const cpu_job_t job = { .run = _draws_slave, .where = CPU_JOB_SLAVE };
 	cpu_perf_t time;
 
-	_retired_free();
 	_time_begin(&time);
+	texture_cache_frame_next(&_textures);
 	if (_map_moved) {
 		_pieces_check();
 	}
@@ -1238,10 +1223,9 @@ view_frame_end(void)
 	_draws_rest();
 	_time_end(&time, VIEW_PICTURES);
 
-	const uint32_t count = _list_make();
-
+	_list_make();
 	_thing_count = 0;
-	_show(count);
+	_show();
 }
 
 view_thing_t *
@@ -1306,27 +1290,6 @@ view_text(uint32_t column, uint32_t row, const char *text)
 	view_over_set(_tabs_on, VIEW_HUD_PLANE);
 }
 
-static void
-_plane_set(vdp2_scrn_t screen, uint32_t names, uint32_t cells, uint8_t priority)
-{
-	const vdp2_scrn_cell_format_t format = {
-		.scroll_screen = screen,
-		.ccc = VDP2_SCRN_CCC_PALETTE_256,
-		.char_size = VDP2_SCRN_CHAR_SIZE_1X1,
-		.pnd_size = 2,
-		.aux_mode = VDP2_SCRN_AUX_MODE_0,
-		.plane_size = VDP2_SCRN_PLANE_SIZE_2X1,
-		.cpd_base = cells,
-		.palette_base = VDP2_CRAM_ADDR(0)
-	};
-	const vdp2_scrn_normal_map_t map = { .plane_a = names, .plane_b = names, .plane_c = names, .plane_d = names };
-
-	vdp2_scrn_cell_format_set(&format, &map);
-	vdp2_scrn_priority_set(screen, priority);
-	vdp2_scrn_scroll_x_set(screen, 0);
-	vdp2_scrn_scroll_y_set(screen, 0);
-}
-
 /* A level's colours and its lights. */
 static void
 _screen_load(const uint8_t *file)
@@ -1345,23 +1308,22 @@ _screen_load(const uint8_t *file)
 static void
 _screens_init(void)
 {
-	plane_banks_screens_t screens;
-	plane_banks_plan_t plan;
+	/* The banks that aren't the names' are read all the time; theirs is written during the display. */
+	static const page_plane_layout_t layout = {
+		.copies = 1, .char_bytes = RING_CELLS_X * RING_CELLS_Y * CELL_SIZE, .pages = PLANE_PAGES, .cg_bank = CELLS_BANK, .pn_bank = NAMES_BANK,
+		.tables_bank = PLANE_BANKS_ANY, .reserved = { [NAMES_BANK] = NAMES_BANK_KEPT },
+		.nbg = { { .on = true, .colours = PLANE_BANKS_COLOURS_256, .priority = PRIORITY_MAP, .plane_size = VDP2_SCRN_PLANE_SIZE_2X1 } }
+	};
 
-	memset(&screens, 0, sizeof(screens));
-	screens.hires = true;
-	screens.vcs_bank = PLANE_BANKS_NONE;
-	screens.nbg[0] = (plane_banks_screen_t){ .on = true, .colours = PLANE_BANKS_COLOURS_256, .reduction = 1, .pn_size = 0x8000,
-	    .cg_size = RING_CELLS_X * RING_CELLS_Y * CELL_SIZE, .pn_bank = 3, .cg_bank = 0 };
-
-	const plane_banks_fail_t fail = plane_banks_set(&screens, &plan);
-
-	if (fail.lack != PLANE_BANKS_FED) {
-		printf("the banks' plan: %d, screen %d\n", fail.lack, fail.which);
-		abort();
-	}
 	vdp2_cram_mode_set(VDP2_CRAM_MODE_1);
-	_plane_set(VDP2_SCRN_NBG0, NAMES_VRAM, RING_VRAM, PRIORITY_MAP);
+	page_plane_set(&_plane, &layout);
+	vdp2_cram_offset_set(VDP2_SCRN_NBG0, VDP2_CRAM_ADDR(0));
+
+	const page_plane_copy_t * const plane = page_plane_copy_get(&_plane, PAGE_PLANE_SHOWN);
+
+	_cells = plane->chars;
+	_names = plane->page[0];
+	_cell_first = plane->first_char;
 	for (uint32_t i = 0; i < 8; i++) {
 		vdp2_sprite_priority_set((vdp2_sprite_register_t)i, PRIORITY_SPRITES);
 	}
@@ -1378,22 +1340,23 @@ _screens_init(void)
 	env.erase_points[0] = (int16_vec2_t){ .x = 0, .y = 0 };
 	env.erase_points[1] = (int16_vec2_t){ .x = VIEW_WIDTH - 1, .y = SCREEN_HEIGHT - 1 };
 	vdp1_env_set(&env);
-	vdp1_vram_partitions_set(COMMANDS + WINDOW_COMMANDS + HUD_COMMANDS, (UNITS * UNIT_SIZE) + (VIEW_WIDTH * OVER_ROWS) + (2 * ORB_SIZE), 0, 0);
+	/* Table 0 is Janus's own. */
+	vdp1_vram_partitions_set(LIST_TABLES - 1, PICTURES_SIZE + (VIEW_WIDTH * OVER_ROWS) + (2 * ORB_SIZE) + DRAW_LIST_KEPT_SIZE(WINDOW_TABLES, 1) +
+	    DRAW_LIST_KEPT_SIZE(OVER_TABLES, 1), 0, 0);
 	vdp1_vram_partitions_get(&vram);
-	_characters = (uint32_t)vram.texture_base;
-	_window_dots = _characters + (UNITS * UNIT_SIZE);
+	(void)draw_list_memory_init(_list_memory, LIST_TABLES);
+	(void)texture_cache_init(&_textures, vram.texture_base, PICTURES_SIZE, _texture_records, TEXTURES, TEXTURES_KEPT);
+	_window_dots = (uint32_t)vram.texture_base + PICTURES_SIZE;
 	_tabs_dots = _window_dots + (VIEW_WIDTH * VIEW_WINDOW_HEIGHT);
 	_hud_dots = _tabs_dots + (VIEW_WIDTH * VIEW_TABS_HEIGHT);
 	_orb_dots = _hud_dots + (VIEW_WIDTH * VIEW_HUD_HEIGHT);
-	_window_list = (uint32_t)vram.cmdt_base + (COMMANDS * sizeof(vdp1_cmdt_t));
-	_hud_list = _window_list + (WINDOW_COMMANDS * sizeof(vdp1_cmdt_t));
 	memset((void *)_window_dots, 0, (VIEW_WIDTH * OVER_ROWS) + (2 * ORB_SIZE));
-	_over_make();
-	memset(_list, 0, sizeof(_list));
-	_list[0].cmd_ctrl = CTRL_SYSTEM_CLIP;
-	_list[0].cmd_xc = VIEW_WIDTH - 1;
-	_list[0].cmd_yc = VIEW_HEIGHT - 1;
-	_list[1].cmd_ctrl = CTRL_LOCAL;
+
+	const uint32_t runs = _orb_dots + (2 * ORB_SIZE);
+
+	draw_list_kept_init(&_window_run, runs, WINDOW_TABLES, 1);
+	draw_list_kept_init(&_over_run, runs + DRAW_LIST_KEPT_SIZE(WINDOW_TABLES, 1), OVER_TABLES, 1);
+	_window_make();
 }
 
 /* What becomes of a block. */
@@ -1564,17 +1527,14 @@ view_cut(const uint8_t *file)
 	for (uint32_t i = 0; i < VIEW_COLOURS; i++) {
 		((volatile uint16_t *)VDP2_CRAM_ADDR(0))[i] = cut->colours[i];
 	}
-	for (uint32_t i = 0; i < 4; i++) {
-		vdp1_cmdt_t * const command = &_list[2 + i];
+	draw_list_begin(NULL);
+	for (int32_t i = 0; i < 4; i++) {
+		const draw_list_sprite_t sprite = _sprite_make(_cut_dots + (uint32_t)(i * CUT_WIDTH * CUT_HEIGHT), CUT_WIDTH, CUT_HEIGHT,
+		    (i & 1) * CUT_WIDTH, (i >> 1) * CUT_HEIGHT);
 
-		command->cmd_ctrl = 0;
-		command->cmd_pmod = MODE_SPRITE;
-		command->cmd_srca = (uint16_t)(((_cut_dots & 0x7FFFF) + (i * CUT_WIDTH * CUT_HEIGHT)) / 8);
-		command->cmd_size = (uint16_t)(((CUT_WIDTH / 8) << 8) | CUT_HEIGHT);
-		command->cmd_xa = (int16_t)((i & 1) * CUT_WIDTH);
-		command->cmd_ya = (int16_t)((i >> 1) * CUT_HEIGHT);
+		(void)draw_list_sprite_add(&sprite, DEPTH_THINGS);
 	}
-	_show(_list_end(7));
+	_show();
 }
 
 void
@@ -1605,7 +1565,8 @@ view_cut_end(void)
 	_thing_count = 0;
 	/* One list for each frame buffer: none has the picture when the colours are the level's. */
 	for (uint32_t i = 0; i < 2; i++) {
-		_show(_list_make());
+		_list_make();
+		_show();
 	}
 	for (uint32_t i = 0; i < ((VIEW_WIDTH * VIEW_WINDOW_HEIGHT) / 4); i++) {
 		((volatile uint32_t *)_window_dots)[i] = 0;
@@ -1630,14 +1591,22 @@ view_stop(void)
 	_thing_count = 0;
 	for (uint32_t i = 0; i < 2; i++) {
 		_things_place();
-		_show(_list_make());
-		_retired_free();
+		_list_make();
+		_show();
 	}
+	texture_cache_clear(&_textures);
 	free(_micros);
 	free(_blocks);
 	free(_moved);
 	free(_seen);
 	_seen = NULL;
+}
+
+uint8_t *
+view_idle_memory(uint32_t *size)
+{
+	*size = sizeof(_pictures);
+	return _pictures[0];
 }
 
 void
@@ -1651,6 +1620,9 @@ user_init(void)
 void
 view_pictures_drop(uint32_t number)
 {
+	_remade_number = number;
+	_remade++;
+	_textures_sweep(true);
 	if (_held_of[number] != HELD_NONE) {
 		_held[_held_of[number]].table = NULL;
 	}

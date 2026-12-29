@@ -12,6 +12,9 @@
 
 #include "../logic/choices.h"
 
+/* The most sprites in a list: a page of the options has a letter each. */
+#define TITLE_COMMANDS		380
+
 #ifdef __cplusplus
 extern "C" {
 #endif

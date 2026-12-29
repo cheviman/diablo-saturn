@@ -11,11 +11,14 @@
 #include <janus.h>
 #include <dram-cart.h>
 
+#include "bitmap.h"
 #include "sci.h"
 #include "title.h"
 
 #define BACK_VRAM		VDP2_VRAM_ADDR(3, 0x1FFFE)	/* game/view.c's */
 #define ROOM_SIZE		0x200000UL			/* half of the 4 MB cartridge */
+
+static uint8_t _list[BITMAP_LIST_SIZE(TITLE_COMMANDS)] __aligned(DRAW_LIST_MEMORY_ALIGN);
 
 void
 user_init(void)
@@ -37,6 +40,8 @@ main(void)
 		while (true) {
 		}
 	}
+
+	bitmap_list_memory_set(_list, sizeof(_list));
 
 	void * const cart = dram_cart_area_get();
 	const bool go_on = title_run(true, (uint8_t *)((uintptr_t)cart & 0x1FFFFFFF), ROOM_SIZE, NULL);

@@ -25,6 +25,7 @@
 #include "../game/sound.h"
 #include "../game/still.h"
 #include "../game/title.h"
+#include "../game/view.h"
 #endif
 
 #ifdef LOGIC_PLAY
@@ -555,6 +556,10 @@ main(void)
 	dram_cart_init();
 	_data = (const uint8_t *)((uintptr_t)dram_cart_area_get() & 0x1FFFFFFF);
 #ifdef LOGIC_PLAY
+	uint32_t list_size;
+	uint8_t * const list = view_idle_memory(&list_size);
+
+	bitmap_list_memory_set(list, list_size);
 	if (dram_cart_id_get() != DRAM_CART_ID_4MIB) {
 		printf("no 4 MB cartridge\n");
 		/* The texts' file isn't read here: only the language chosen, or the console's. */

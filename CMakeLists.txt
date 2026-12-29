@@ -124,12 +124,22 @@ file(STRINGS logic/play-cold.txt _cold_names)
 foreach(_name ${_cold_names})
 	list(APPEND _play_cold .text.*${_name}*)
 endforeach()
+# And the words of the asserts of Janus's planes and list. The disc to play has none (_play_asserts).
+list(APPEND _play_cold .rodata.*plane_layer_set* .rodata.*plane_banks_set* .rodata.*_sprite_refuse* .rodata.*draw_list_* .rodata.*bitmap_*
+	.rodata.*_sprite_rules* .rodata._init.* .rodata.*vdp2_scrn_* .rodata.*_points_refuse* .rodata.*_room_refuse* .rodata.*_run_put* .rodata.*_things_place*
+	.rodata.*fade_start* .rodata.*title_run* .rodata.*scu_dma_config_buffer*)
+# The disc to play has Janus's asserts without their words: one that fails stops the program all the same.
+set(_play_asserts QUIET)
+if(PLAY_SAY OR PLAY_SOUND_SAY)
+	set(_play_asserts WORDS)
+endif()
 file(GLOB _play_sound CONFIGURE_DEPENDS data/disc/sound/*.SND data/disc/sound/SFX.BIN)
 saturn_add_disc(play
 	SOURCES ${_play_sources} logic/base.cpp logic/play.cpp logic/kept.cpp logic/choices.cpp logic/sounds.cpp game/sound.c logic/pad.cpp logic/store.cpp logic/noscreen.cpp logic/assets.cpp logic/language.cpp logic/inflate.cpp
 		logic/stubs.cpp logic/saturn.c game/scene.cpp game/view.c game/art.c game/title.c game/still.c game/bitmap.c ${_play_panels}
 		$<$<BOOL:${PLAY_ACTIONS}>:tests/play/actions.cpp>
 	LIBRARIES layer2d bcl
+	ASSERTS ${_play_asserts}
 	FILES data/disc/LOGIC2.BIN data/disc/TABLES.BIN data/disc/SPLASH.BIN data/disc/NOCART.EN data/disc/NOROOM.EN data/disc/NOFORMAT.EN data/disc/NOSAVE.EN data/disc/NOREAD.EN data/disc/NOCART.ES data/disc/NOROOM.ES data/disc/NOFORMAT.ES data/disc/NOSAVE.ES data/disc/NOREAD.ES data/disc/SPANISH.BIN data/disc/FIRE.BIN data/disc/TITLE.BIN data/disc/CUT0.BIN data/disc/CUT1.BIN data/disc/CUT2.BIN ${_play_panel_file} ${_play_art} ${_play_sound} ${PLAY_PADS}
 	AUDIO_TRACKS data/disc/sound/tracks/TOWN.WAV data/disc/sound/tracks/DUNGEON.WAV data/disc/sound/tracks/INTRO.WAV
 	IP_TITLE "DIABLO"

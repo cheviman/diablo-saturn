@@ -3,8 +3,9 @@
  *    Description:  The game's picture at 640 x 448: the level as a plane of the VDP2 with its light in the cells' palettes, and what
  *                  stands on it as VDP1 sprites cut by the walls in front. It is told the level's tables and, each frame, what to
  *                  show and where; it knows nothing of the game.
- *    Version:      0.1.0
+ *    Version:      0.2.0
  *    Created:      26-12-2026
+ *    Modified:     29-12-2026 (0.2.0: view_idle_memory)
  *    Author:       Sebastian Toyos
  */
 #pragma once
@@ -73,7 +74,7 @@ typedef struct view_figures {
 	} times[VIEW_FIGURES];
 	uint32_t frames, things, things_worst, pictures, pictures_worst, dots, no_room, parts, parts_late, names;
 	uint32_t fields[8];		/* frames by how many fields each was on the screen */
-	uint32_t units_worst;		/* of the characters' memory, 1 KB each */
+	uint32_t units_worst;		/* of the characters' memory, 1 KB each, that a frame's things had */
 } view_figures_t;
 
 extern view_figures_t view_figures;
@@ -103,7 +104,9 @@ extern view_thing_t *view_thing_add(void);
 extern void view_frame_start(void);
 /* Finishes it with the slave and shows it, two fields after the last one at the soonest. */
 extern void view_frame_end(void);
-/* The pictures of thing `number` were made from bytes that are others now. */
+/* Memory in high work RAM that the view has no use for before its first frame, for the title's and the notices' lists. */
+uint8_t *view_idle_memory(uint32_t *size);
+/* The pictures of thing `number` were made from bytes that are others now. It is always the same one: the hero, whose art changes. */
 extern void view_pictures_drop(uint32_t number);
 extern void view_text(uint32_t column, uint32_t row, const char *text);
 /* The HUD, a plane of 640 x VIEW_HUD_HEIGHT dots over the bottom of the view, where dot 0 is clear: the 8 x 8 parts whose bit is set, bit x
