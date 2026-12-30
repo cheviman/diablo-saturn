@@ -1,0 +1,28 @@
+1/4 (video: diablo.mp4)
+Road to Janus 0.2: Diablo.
+
+Stay a while and listen. That's Tristram in high resolution, on a Sega Saturn: 30 fps in town, 25 to 30 in most fights, in our emulator.
+
+#SegaSaturn #Diablo #homebrew
+
+2/4 (pictures: 06, 05, 07)
+We had the PC's HUD, made for a mouse. The Saturn has a pad, so we built a new one: the orbs stay, everything else is a button away, and you choose which button.
+
+Now in Spanish too. Got a translation for your language? I'm all ears.
+
+#SegaSaturn #Diablo #retrogaming
+
+3/4 (pictures: 04, 08, 02, 03)
+The price of hi-res: 100 enemies per level instead of 200. Worth it, the framerate holds.
+
+And your hero, the quests and the whole dungeon fit in a 1.5 KB save.
+
+#SegaSaturn #gamedev
+
+4/4 (picture: 01)
+Still to come: a real Saturn, in January. No download yet. When it's out it will use the files of GOG's 1.09, so keep your copy at hand.
+
+The full story:
+https://www.patreon.com/ChevimanPorts
+
+#SegaSaturn #Diablo #retrogaming

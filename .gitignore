@@ -15,3 +15,5 @@ __pycache__/
 *.MPQ
 # The posts' captures have the game's art.
 post/**/captures/
+# The posts' videos too.
+post/**/*.mp4

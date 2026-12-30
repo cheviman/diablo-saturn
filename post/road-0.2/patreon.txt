@@ -1,0 +1,12 @@
+Road to Janus 0.2: Diablo
+
+Hi everyone! Stay a while and listen, because today it's Diablo's turn. It runs on the Saturn in high resolution, 640x448 over the whole screen with the original art at its real size, on top of DevilutionX's game logic. To get there I had to give something up: a level has 100 enemies at most, where the original allows 200. What we got for it is a steady framerate: 30 fps walking around Tristram and between 25 and 30 in most fights, with a dip to 21 in the most crowded one I've measured, always in our emulator. The biggest change since you last saw it is the HUD. We had started from the PC's, which is made for a mouse, and the Saturn plays with a pad, so we made a new one for it. The life and mana orbs are still there with the statues holding them, the belt and the spell are in the middle, and inventory, character, spells, quests and map are five sections you go through with L and R. The spell book, the shops and the belt work with the pad too, and in the options you can choose what each button does on a drawing of the Saturn's controller.
+
+The save isn't the original's either. The Saturn has 32 KB of internal memory for all your games and a single level of Diablo would take most of it, so we keep your hero, the quests and the recipe of each level in about 1.5 KB. When you load you wake up in Tristram, and the dungeon is built again with the same rooms and its monsters back. If the memory is full or the save is damaged, a screen tells you before you start. And it speaks Spanish now! All the text, from the menus to the items, using DevilutionX's translation, with the voices in English. I'm open to adding more languages if the translation exists, so if you want yours, tell me in the comments.
+
+What you see here is the shareware's part, with the warrior, the town and the first two levels of the cathedral. When it comes out it will use the files of version 1.09, the one GOG sells, so you'll bring your own copy, and you'll need the 4 MB RAM cartridge. There's still work to do: a level takes between 20 and 30 seconds to load, and I want that a lot lower, and it hasn't run on a real Saturn yet, that's for January. The whole picture goes through Janus now, and what Diablo needed and Janus didn't have was added to Janus, so it comes with 0.2 for everybody. Janus is free and open source: https://github.com/cheviman/saturn-fullset
+
+Thank you for your support!
+Sebas, ChevimanPorts
+
+This is a free fan project, not affiliated with or endorsed by Blizzard.

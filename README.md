@@ -186,7 +186,10 @@ Drawing the map takes 0.27 s in level 1, so it moves in steps, and a sound effec
 - **The windows** are drawn into the VDP1's memory in one go, and the one there was is cleared: the inventory takes 277 ms, the character 236,
   the spell book 132, the quests 113 to 142, the map 330, a shop 34 to 80, and closing one some 17. The game waits meanwhile: the
   inventory costs it some 14 fields.
-- **A level loads** in some 15 s, most of it the CD's: 2.6 to 3.7 MB are read.
+- **A level loads** in 21 s (the town, from START) to 30 s (level 1), most of it the CD's: 2.6 to 4.1 MB are read. It is on chevoz f3ef7547, 30-12-2026,
+  which charges the drive's commands; the 15 s said before, and the table's frames above, are an older emulator's.
+- **Frames a second on that emulator:** 29.4 to 30 in the town, 25 to 29.6 in a fight on level 1, 25.6 to 29.8 in one on level 2 and 21 to 21.6 at its
+  most crowded. Each change of the monster named over the belt draws it again, 20 ms.
 - **The music goes on after a read of the disc**: the hero's other weapon is another file, and the track plays again from where the read cut
   it, after 0.6 s without music (`tests/sound/goes_on.py`, `notes/sound.md`). Dying no longer reads.
 
