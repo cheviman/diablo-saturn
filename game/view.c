@@ -7,9 +7,11 @@
  *                  it by the walls in front and leave it in the VDP1's memory, which is texture_cache.h's: it stays there while there
  *                  is room, for whoever has the same one. In the 640-dot modes the frame buffer has 8 bits a dot (ST-013-R3 Table 4.2),
  *                  so a sprite has the first palette's colours and its light goes in its dots.
- *    Version:      0.2.0
+ *    Version:      0.3.0
  *    Created:      26-12-2026
- *    Modified:     29-12-2026 (0.2.0: the plane, the list and the pictures by Janus's liblayer2d)
+ *    Modified:     29-12-2026 (0.2.0: the plane, the list and the pictures by Janus's liblayer2d);
+ *                  30-12-2026 (0.3.0: a frame begins without waiting for the last one's V blank, and the light and the parts ahead go in the
+ *                  time to spare)
  *    Author:       Sebastian Toyos
  *
  *    The game blends the walls of the hero's room with what is behind them. Here every other dot of it is left (_block_cut): the walls
@@ -44,7 +46,8 @@
 #define ORIGIN_Y		(BOX_DOWN * 32)
 #define BLOCK_WIDTH		32
 #define STRIP_HEIGHT		16
-#define PARTS_AHEAD		5	/* 52 in the 12 frames a tile takes, and some to spare */
+#define AHEAD_SHARE		4	/* of the parts ahead still to be drawn, one in this many doesn't wait for the idle time */
+#define AHEAD_MAX		(RING_COLUMNS + RING_ROWS)
 #define BLOCK_NUMBER		0xFFF
 
 /* The ring, in parts of 32 dots across and 16 down, and in cells. */
@@ -172,6 +175,9 @@ static int32_t _specials_late;	/* the tiles' sums after its own that a special i
 static uint8_t *_moved;		/* the blocks in low work RAM, one after the other */
 static uint16_t _change;	/* goes up when one is another */
 static bool _map_moved;
+static bool _light_moved;	/* the ring's light isn't all the map's yet */
+static int32_t _light_row;	/* and the row of boxes that is next */
+static uint32_t _ahead[AHEAD_MAX], _ahead_count;	/* the ring's parts that nobody sees yet, still to be drawn */
 static uint32_t _pieces, _specials;
 static uint16_t *_micros;
 static const uint8_t **_blocks;
@@ -211,12 +217,17 @@ static uint8_t _list_memory[DRAW_LIST_MEMORY_SIZE(LIST_TABLES)] __aligned(DRAW_L
 static page_plane_t _plane;
 static volatile uint32_t *_cells, *_names;	/* the plane's, in the VDP2's memory */
 static uint32_t _cell_first;			/* the first cell's number in a name */
-static uint32_t _shown;		/* the field the last list was taken at */
+static uint32_t _shown;		/* the field the last list sent is taken at */
+enum { SENT_NONE, SENT_WAITS, SENT_BLANKED };
+static volatile uint32_t _sent;	/* the last list sent waits for its V blank, or is in it */
+static int32_t _sent_x, _sent_y;	/* and its camera */
+static void _list_blanked(void);
 
 static void
 _field_count(void *work __unused)
 {
 	view_fields++;
+	_list_blanked();
 }
 
 #ifdef LOGIC_QUIET
@@ -462,8 +473,10 @@ _part_draw(int32_t column, int32_t row)
 	_part_names(column, row, _key_at(column, row));
 }
 
-/* The ring has a column and a row of parts more than the view: they are the ones ahead, by the way the view goes, and are drawn a few
- * a field before anybody sees them. A part of the view that isn't there is drawn at once. Gives how many were drawn. */
+/* The ring has a column and a row of parts more than the view: they are the ones ahead, by the way the view goes, and are drawn before
+ * anybody sees them, in the time a frame has to spare (_idle_work): here they took 6 to 8 ms of every frame of a walk, and the frames with
+ * a tick of the game didn't fit in their two fields. With no time to spare a share of them is drawn here all the same, so that they are never
+ * all left for the frame that shows them. A part of the view that isn't there is drawn at once. Gives how many were drawn. */
 static uint32_t
 _ring_move(void)
 {
@@ -471,7 +484,7 @@ _ring_move(void)
 	static bool right = true, below = true;
 	const int32_t column = _camera_x / BLOCK_WIDTH, row = _camera_y / STRIP_HEIGHT;
 	const int32_t end_column = (_camera_x + VIEW_WIDTH - 1) / BLOCK_WIDTH, end_row = (_camera_y + VIEW_HEIGHT - 1) / STRIP_HEIGHT;
-	uint32_t drawn = 0, ahead = 0;
+	uint32_t drawn = 0, ahead = 0, share = _ahead_count / AHEAD_SHARE;
 
 	right = (_camera_x == last_x) ? right : (_camera_x > last_x);
 	below = (_camera_y == last_y) ? below : (_camera_y > last_y);
@@ -490,8 +503,12 @@ _ring_move(void)
 			if (parts[place] != want) {
 				const bool seen = row_seen && (x >= column) && (x <= end_column);
 
-				if (seen || (ahead < PARTS_AHEAD)) {
-					ahead += seen ? 0 : 1;
+				if (!seen && (share == 0)) {
+					if (ahead < AHEAD_MAX) {
+						_ahead[ahead++] = want;
+					}
+				} else {
+					share -= seen ? 0 : 1;
 					VIEW_COUNT(view_figures.parts_late += seen ? 1 : 0);
 					parts[place] = want;
 					_part_draw(x, y);
@@ -501,20 +518,24 @@ _ring_move(void)
 			place = (place == (RING_COLUMNS - 1)) ? 0 : (place + 1);
 		}
 	}
+	_ahead_count = ahead;
 	return drawn;
 }
 
-/* The names of the parts whose light is another, a tile's box at a time: its four quarters have its own level and one corner's each. */
+/* The names of the parts whose light is another, a tile's box at a time: its four quarters have its own level and one corner's each. It goes
+ * on from the row of boxes it was left at, `rows` of them at the most: the ring may have moved meanwhile, and what came in has its light. */
 static void
-_light_move(void)
+_light_move(int32_t rows)
 {
 	uint32_t written = 0;
+	int32_t by = (_light_row > (_row >> 1)) ? _light_row : (_row >> 1);
+	const int32_t last = (_row + RING_ROWS - 1) >> 1;
 
 	const uint32_t first = (uint32_t)(_column & ~1) % RING_COLUMNS;
-	uint32_t box_y = (uint32_t)(_row & ~1) % RING_ROWS;
+	uint32_t box_y = (uint32_t)(by * 2) % RING_ROWS;
 
 	/* The ring has whole boxes, so a box's quarters are never at its two ends; and no division in the loop, which is a call. */
-	for (int32_t by = _row >> 1; by <= ((_row + RING_ROWS - 1) >> 1); by++, box_y = (box_y == (RING_ROWS - 2)) ? 0 : (box_y + 2)) {
+	for (; (by <= last) && (rows != 0); by++, rows--, box_y = (box_y == (RING_ROWS - 2)) ? 0 : (box_y + 2)) {
 		uint32_t box_x = first;
 
 		for (int32_t bx = _column >> 1; bx <= ((_column + RING_COLUMNS - 1) >> 1); bx++, box_x = (box_x == (RING_COLUMNS - 2)) ? 0 : (box_x + 2)) {
@@ -544,7 +565,32 @@ _light_move(void)
 			}
 		}
 	}
+	_light_row = by;
+	_light_moved = by <= last;
 	VIEW_COUNT(view_figures.names += written);
+}
+
+/* A little of what the next frame would do first, false when there is nothing: the light the game has changed, which it has by now, and
+ * the parts of the ring that are ahead. */
+static bool
+_idle_work(void)
+{
+	if (_light_moved) {
+		_light_move(1);
+		return true;
+	}
+	while (_ahead_count != 0) {
+		const uint32_t want = _ahead[--_ahead_count];
+		const int32_t column = (int32_t)(want >> 16), row = (int32_t)(want & 0xFFFF);
+		uint32_t * const part = &_parts[(uint32_t)row % RING_ROWS][(uint32_t)column % RING_COLUMNS];
+
+		if (*part != want) {
+			*part = want;
+			_part_draw(column, row);
+			return true;
+		}
+	}
+	return false;
 }
 
 /* A tile's piece and what is over it, in one number: there are fewer than 2048 pieces and 32 specials. */
@@ -1141,15 +1187,50 @@ view_over_set(bool tabs, view_hud_t hud)
 	_hud_on = hud;
 }
 
-/* In double-density interlace the VDP1 changes its frame buffers every field and draws a field's lines at a time: a list sent now
- * is drawn after the next V blank and seen after the one that follows, and that one is the scroll's. */
+/* The list that was sent is taken at the V blank after it, and is seen after the next one: that one is the scroll's too. Janus ends the
+ * list's sync at the V-blank-out (vdp1_sync_wait), so the scroll is set there and goes with the V-blank-in that follows. */
 static void
-_show(void)
+_list_blanked(void)
+{
+	_sent = (_sent == SENT_WAITS) ? SENT_BLANKED : _sent;
+}
+
+static void
+_list_taken(void *work __unused)
+{
+	if (_sent != SENT_BLANKED) {
+		return;
+	}
+	_sent = SENT_NONE;
+	if (_map_hidden && !_cut_on) {
+		_map_hidden = false;
+		vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0);
+	}
+	vdp2_scrn_scroll_x_set(VDP2_SCRN_NBG0, FIX16(0) + ((_sent_x & 1023) << 16));
+	vdp2_scrn_scroll_y_set(VDP2_SCRN_NBG0, FIX16(0) + ((_sent_y & 511) << 16));
+	vdp2_sync();
+}
+
+/* Until the list sent before is taken: its tables, and the pictures it doesn't use, may be written then. */
+static void
+_taken_wait(void)
+{
+	vdp1_sync_wait();
+	while (_sent != SENT_NONE) {
+	}
+}
+
+/* In double-density interlace the VDP1 changes its frame buffers every field and draws a field's lines at a time: a list sent now
+ * is drawn after the next V blank and seen after the one that follows. Nobody waits for that here: the next frame begins at once, and one
+ * that takes more than its two fields has what the one before it had to spare. With a wait, a frame 1 ms too long lasted a field more. */
+static void
+_send(void)
 {
 	cpu_perf_t time;
 
 	_time_begin(&time);
-	while ((view_fields - _shown) < (FIELDS_FRAME - 1)) {
+	while ((int32_t)(view_fields - _shown) < (FIELDS_FRAME - 1)) {
+		(void)_idle_work();
 	}
 	vdp2_sync_wait();
 	(void)vdp1_sync_draw_wait((uint16_t)(draw_list_count_get() + DRAW_LIST_END_COUNT));
@@ -1157,22 +1238,37 @@ _show(void)
 		_window_make();
 	}
 	draw_list_submit();
+
+	/* No V blank between the two: the field it is taken at is the next one. */
+	const uint32_t mask = cpu_intc_mask_get();
+
+	cpu_intc_mask_set(15);
 	vdp1_sync();
-	vdp1_sync_wait();
+	_sent_x = _camera_x;
+	_sent_y = _camera_y;
+	_sent = SENT_WAITS;
+
+	const uint32_t taken = view_fields + 1, fields __unused = taken - _shown;
+
+	_shown = taken;
+	cpu_intc_mask_set(mask);
 	_time_end(&time, VIEW_WAIT);
-
-	const uint32_t fields = view_fields - _shown;
-
-	if (_map_hidden && !_cut_on) {
-		_map_hidden = false;
-		vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0);
-	}
-	_shown = view_fields;
 	VIEW_COUNT(view_figures.fields[(fields < 8) ? fields : 7]++);
 	VIEW_COUNT(view_figures.frames++);
-	vdp2_scrn_scroll_x_set(VDP2_SCRN_NBG0, FIX16(0) + ((_camera_x & 1023) << 16));
-	vdp2_scrn_scroll_y_set(VDP2_SCRN_NBG0, FIX16(0) + ((_camera_y & 511) << 16));
-	vdp2_sync();
+}
+
+/* For what isn't a level's frame. */
+static void
+_show(void)
+{
+	_send();
+	_taken_wait();
+}
+
+uint32_t
+view_shown_get(void)
+{
+	return _shown;
 }
 
 static cpu_job_id_t _job;
@@ -1202,9 +1298,9 @@ view_frame_start(void)
 	if (drawn != 0) {
 		_time_end(&time, VIEW_RING);
 	}
-	if (_map_moved) {
+	if (_light_moved) {
 		_time_begin(&time);
-		_light_move();
+		_light_move(RING_ROWS);
 		_time_end(&time, VIEW_LIGHT);
 	}
 	_map_moved = false;
@@ -1223,9 +1319,10 @@ view_frame_end(void)
 	_draws_rest();
 	_time_end(&time, VIEW_PICTURES);
 
+	_taken_wait();
 	_list_make();
 	_thing_count = 0;
-	_show();
+	_send();
 }
 
 view_thing_t *
@@ -1242,6 +1339,8 @@ void
 view_map_changed(void)
 {
 	_map_moved = true;
+	_light_moved = true;
+	_light_row = 0;
 }
 
 void
@@ -1480,6 +1579,7 @@ _init(void)
 		}
 		_screens_init();
 		vdp_sync_vblank_in_after_set(_field_count, NULL);
+		vdp_sync_vblank_out_set(_list_taken, NULL);
 	}
 }
 
@@ -1490,7 +1590,8 @@ view_start(const uint8_t *screen)
 		printf("not the screen\nEND\n");
 		abort();
 	}
-	_map_moved = true;
+	view_map_changed();
+	_ahead_count = 0;
 	_specials_late = _map.town ? 2 : 0;
 	memcpy(_open, _map.rooms_open, sizeof(_open));
 	_init();
@@ -1584,6 +1685,10 @@ view_stop(void)
 	if (!_started || (_seen == NULL)) {
 		return;
 	}
+	_taken_wait();
+	/* The map goes: nothing is left to do of it. */
+	_light_moved = false;
+	_ahead_count = 0;
 	view_window_set(0, 0, 0, 0);
 	view_over_set(false, VIEW_HUD_NONE);
 	/* An empty list, and the ones before it are done with: the pictures' memory is free. */

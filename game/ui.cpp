@@ -853,11 +853,15 @@ constexpr ui_box ManaArea = { 588, 12, 36, 44 };
 constexpr ui_box HintArea = { 116, 11, 236, 14 };
 constexpr ui_box BeltArea = UI_BELT_BOX;
 constexpr ui_box InfoArea = UI_INFO_BOX;
+/* The words' rows looked through in a frame. All of them with their drawing took 20 ms, and the walk stopped for a frame each time the hero
+ * came near another monster; a name that comes three frames later isn't noticed. */
+constexpr int InfoRows = 24;
 /* UpdateHitPointPercentage's whole. */
 constexpr int LifeWhole = 81;
 
 struct Parts {
 	uint32_t life, mana, belt, spell, info, infoAfter, hint;
+	int infoRow;	/* the words' next row of dots to look through; none is left at InfoArea's end */
 	bool drawn;
 } Hud;
 
@@ -1076,7 +1080,10 @@ uint32_t HudDraw(uint8_t *dots, const CursorWanted &cursor, bool cursorMoved)
 			DrawInfoBox(out);
 		Hud.info = info;
 		Hud.infoAfter = InfoSignature();
-		touched.add(InfoArea);
+		Hud.infoRow = all ? InfoArea.h : 0;
+	} else if (Hud.infoRow < InfoArea.h) {
+		touched.add({ InfoArea.x, InfoArea.y + Hud.infoRow, InfoArea.w, std::min(InfoRows, InfoArea.h - Hud.infoRow) });
+		Hud.infoRow += InfoRows;
 	}
 	if (all || life != Hud.life) {
 		OrbDraw(dots, LifeArea, 0, life);

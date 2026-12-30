@@ -79,6 +79,8 @@ typedef struct view_figures {
 
 extern view_figures_t view_figures;
 extern volatile uint32_t view_fields;
+/* The field that the last frame ended is taken at, which may be still to come. */
+extern uint32_t view_shown_get(void);
 
 /* A level's .TIL already in memory. The blocks of the pieces the map has go to low work RAM, as far as there is room; the ones that don't
  * fit, and those of later_first to later_last, are packed at the file's start, and the rest of the file is free after. Returns the bytes
@@ -95,14 +97,14 @@ extern int32_t view_left(int32_t x, int32_t y);
 extern int32_t view_top(int32_t x, int32_t y);
 /* The view's middle, in the plane. */
 extern void view_camera_set(int32_t x, int32_t y);
-/* The game has run: pieces and lights may be others. */
+/* The game has run: pieces and lights may be others. Told before view_frame_end(), the light is done in the time that frame has to spare. */
 extern void view_map_changed(void);
 /* A place for the next frame's thing, NULL when there is no more. */
 extern view_thing_t *view_thing_add(void);
 /* Starts the frame: the slave takes its pictures, and the level is drawn. Until its end the things and the map's pieces are read, but
  * the game may run: a door that opens meanwhile is the next frame's. */
 extern void view_frame_start(void);
-/* Finishes it with the slave and shows it, two fields after the last one at the soonest. */
+/* Finishes it with the slave and sends it, to be shown two fields after the last one at the soonest: it doesn't wait for that. */
 extern void view_frame_end(void);
 /* Memory in high work RAM that the view has no use for before its first frame, for the title's and the notices' lists. */
 uint8_t *view_idle_memory(uint32_t *size);

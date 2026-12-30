@@ -188,8 +188,15 @@ Drawing the map takes 0.27 s in level 1, so it moves in steps, and a sound effec
   inventory costs it some 14 fields.
 - **A level loads** in 21 s (the town, from START) to 30 s (level 1), most of it the CD's: 2.6 to 4.1 MB are read. It is on chevoz f3ef7547, 30-12-2026,
   which charges the drive's commands; the 15 s said before, and the table's frames above, are an older emulator's.
-- **Frames a second on that emulator:** 29.4 to 30 in the town, 25 to 29.6 in a fight on level 1, 25.6 to 29.8 in one on level 2 and 21 to 21.6 at its
-  most crowded. Each change of the monster named over the belt draws it again, 20 ms.
+- **Frames a second on that emulator**, by 5 seconds, 30-12-2026: 29.6 to 30 in the town, 29 to 30 in a fight on level 1 and in one on level 2, and 27.6
+  in the most crowded 5 seconds of it. Before the three changes below they were 25 to 29.6, 25.6 to 29.8 and 21 to 21.6.
+  - The walk jerked: how far the hero is between two ticks was counted from the field of now and the ticks from the last frame's, so a
+    frame that took a field to get ready was a tick ahead and the next one went back. To the side the view went 14, -5 and 6 dots where it
+    is 5, 5 and 6 now (measured on the film, field by field). It was the scroll, not the light, which goes by eighths of a tile.
+  - A frame begins as soon as the last one's list is sent, and the V blank's interrupts put its scroll: one that takes more than its two fields
+    has what the last one had to spare. In the 5 seconds with the most late frames of the walk on level 1 there were 41, and there are 2.
+  - The light and the parts of the ring that nobody sees yet are drawn in the time to spare. The monster's name over the belt, 20 ms, goes
+    in four frames; drawing its letters is still 16.
 - **The music goes on after a read of the disc**: the hero's other weapon is another file, and the track plays again from where the read cut
   it, after 0.6 s without music (`tests/sound/goes_on.py`, `notes/sound.md`). Dying no longer reads.
 

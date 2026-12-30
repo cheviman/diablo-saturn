@@ -3,8 +3,9 @@
  *    Description:  The game's state to the view: which picture each one that stands on the level has now, where, and in which light, as
  *                  DevilutionX's scrollrt.cpp draws it; and the clock, 20 ticks a second with as many frames between them as fit. It
  *                  reads the state and changes nothing of it: logic/main.cpp's sums are the PC's with the picture too.
- *    Version:      0.1.0
+ *    Version:      0.1.1
  *    Created:      26-12-2026
+ *    Modified:     30-12-2026 (0.1.1: the walk between two ticks and the ticks go by one clock)
  *    Author:       Sebastian Toyos
  *
  *    //? Not drawn: petrified monsters' colours and the golem. Both come by spells that the shareware's two levels don't give.
@@ -110,10 +111,10 @@ unsigned LyingCount;
 constexpr uint32_t FieldsTick = 3;
 constexpr uint32_t FieldsFrame = 2;
 constexpr unsigned TicksTogether = 3;
-uint32_t Started, Ticks, Together, Lost;
+uint32_t Started, Ticks, Together, Told, Lost;	/* Told: the ticks since the last frame that the view knows of */
 uint32_t SceneField;
 bool Open;	/* a frame has started and not ended */
-uint32_t OpenField;
+uint32_t ShownField;
 
 int CameraX, CameraY;
 #ifdef LOGIC_PLAY
@@ -466,9 +467,11 @@ void CorpsesAdd()
 /* Between two ticks everything goes on by the part of the next one that has passed. */
 void FrameStart()
 {
-	const uint32_t since = view_fields - Started - (Ticks != 0 ? Ticks - 1 : 0) * FieldsTick;
+	/* By the field the last frame was shown at, as the ticks are: with the field of now, a frame that took one to get ready had its next
+	 * tick run early, and the one after it was before that tick. The hero went a tile's sixth ahead and back, one frame in three. */
+	const int32_t since = std::max<int32_t>(static_cast<int32_t>(ShownField - Started - (Ticks != 0 ? Ticks - 1 : 0) * FieldsTick), 0);
 
-	ProgressToNextGameTick = static_cast<uint8_t>(std::min<uint32_t>(since * AnimationInfo::baseValueFraction / FieldsTick, AnimationInfo::baseValueFraction - 1));
+	ProgressToNextGameTick = static_cast<uint8_t>(std::min<int32_t>(since * AnimationInfo::baseValueFraction / static_cast<int32_t>(FieldsTick), AnimationInfo::baseValueFraction - 1));
 	HeroAdd();
 	CorpsesAdd();
 	/* The town has no objects, but the list is still the last level's: nothing empties it, as the original looks for them by the map. */
@@ -873,7 +876,7 @@ void logic_scene_start(void)
 	}
 	std::memset(&view_figures, 0, sizeof(view_figures));
 	Together = Lost = 0;
-	Started = SceneField = view_fields;
+	Started = SceneField = ShownField = view_shown_get();
 }
 
 #if defined(LOGIC_PLAY) && !defined(LOGIC_QUIET)
@@ -898,7 +901,7 @@ void FramesTell()
 void logic_wait(void)
 {
 	while (true) {
-		const uint32_t passed = (Open ? OpenField + FieldsFrame : view_fields) - Started, due = passed / FieldsTick + 1;
+		const uint32_t passed = ShownField + (Open ? FieldsFrame : 0) - Started, due = passed / FieldsTick + 1;
 
 		if (due > Ticks && Together < TicksTogether) {
 			Together++;
@@ -913,7 +916,11 @@ void logic_wait(void)
 			Lost += (due - Ticks) * FieldsTick;
 		}
 		if (Open) {
+			if (Together != 0)
+				view_map_changed();
+			Told = Together;
 			view_frame_end();
+			ShownField = view_shown_get();
 			Open = false;
 			continue;
 		}
@@ -922,14 +929,14 @@ void logic_wait(void)
 			HeroLookCheck();
 #endif
 			CorpsesFind();
-			view_map_changed();
+			if (Together != Told)
+				view_map_changed();
 		}
-		Together = 0;
+		Together = Told = 0;
 #ifdef DIABLO_UI
 		PanelsDraw(false);
 #endif
 		FrameStart();
-		OpenField = view_fields;
 		Open = true;
 	}
 }
