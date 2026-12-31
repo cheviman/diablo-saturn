@@ -1,41 +1,44 @@
 # Name:         packui.py
 # Description:  Makes data/disc/UI.BIN, what game/ui.cpp draws with, in the block logic/assets.cpp reads (packlogic.py's): py
-#               tools/packui.py, from the project's folder, after sh logic/ui-pc.sh in WSL (the character panel's background is made by
-#               the original's own code there). The words are written by the game, with the accents in
-#               the fonts.
-# Version:      0.1.0
+#               tools/packui.py. The words are written by the game, with the accents in the fonts.
+# Version:      0.2.0
 # Created:      26-12-2026
+# Modified:     31-12-2026 (0.2.0: the character panel's background is made here, and its folders are tools/folders.py's, for make_disc.py)
 # Author:       Sebastian Toyos
 import csv
 import os
 import re
 import struct
-import subprocess
 import sys
 import zlib
 
-sys.path.insert(0, "tools")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mpq import Archive
 import orbs
 import padart
+import folders
 
-SOURCE = "upstream/devilutionx/Source/"
-OWN = "upstream/devilutionx/assets/"
-OUT = "data/disc/UI.BIN"
+OUT = "UI.BIN"
 TRANSPARENT = -1
 # A side panel is unpacked by way of game/ui.cpp's Scratch, which keeps its last 8192 dots.
 REACH = 8192
 
-game = Archive("data/spawn.mpq")
-palette = open("data/spawn/levels/l1data/l1_1.pal", "rb").read()
 def read(path):
 	with open(path, "rb") as f:
 		return f.read()
 
 
-# As dark as can be in every palette of these levels, the town's too: 223 (20 of 765). l1.pal's darkest is a brown in the town.
-PALETTES = [read("data/spawn/levels/" + name) for name in ["l1data/l1.pal", "towndata/town.pal"] + ["l1data/l1_%d.pal" % i for i in range(1, 6)]]
-BLACK = min(range(1, 256), key=lambda i: max(sum(p[i * 3:i * 3 + 3]) for p in PALETTES))
+# What is of the player's files: ui_open() reads them.
+game = PALETTES = BLACK = None
+
+
+def ui_open():
+	global game, PALETTES, BLACK
+	game = Archive(folders.MPQ)
+	PALETTES = [read(folders.spawn("levels/" + name)) for name in ["l1data/l1.pal", "towndata/town.pal"] + ["l1data/l1_%d.pal" % i for i in range(1, 6)]]
+	# As dark as can be in every palette of these levels, the town's too: 223 (20 of 765). l1.pal's darkest is a brown in the town.
+	BLACK = min(range(1, 256), key=lambda i: max(sum(p[i * 3:i * 3 + 3]) for p in PALETTES))
+
 
 # Beyond ASCII, the letters that Translations/es.po has (tools/packlang.py checks it).
 ACCENTS = "áéíóúüñÁÉÍÓÚÜÑ¿¡ä©"
@@ -146,7 +149,7 @@ def clx_black(data):
 
 def font(name, used=None):
 	"""A font's page 00. Only the glyphs in `used` (printable ASCII and ACCENTS if None) keep their dots; a blank one keeps its width."""
-	data = clx_black(read(OWN + "fonts/" + name + ".clx"))
+	data = clx_black(read(folders.upstream("assets/fonts/" + name + ".clx")))
 	count = struct.unpack_from("<I", data)[0]
 	places = struct.unpack_from("<%dI" % (count + 1), data, 4)
 	if used is None:
@@ -217,8 +220,8 @@ def deflate(data, before=b""):
 
 # The frames of the spells a game of the shareware can name (SpellID 0 to 36; the later ones are Hellfire's), and the blank one.
 def icon_frames_used():
-	text = read(SOURCE + "panels/spell_icons.cpp").decode()
-	order = re.search(r"enum class SpellIcon[^{]*\{(.*?)\};", read(SOURCE + "panels/spell_icons.cpp").decode() if "enum class SpellIcon" in text else read(SOURCE + "panels/spell_icons.hpp").decode(), re.S)[1]
+	text = read(folders.upstream("Source/panels/spell_icons.cpp")).decode()
+	order = re.search(r"enum class SpellIcon[^{]*\{(.*?)\};", read(folders.upstream("Source/panels/spell_icons.cpp")).decode() if "enum class SpellIcon" in text else read(folders.upstream("Source/panels/spell_icons.hpp")).decode(), re.S)[1]
 	names = re.findall(r"^\s*(\w+),", order, re.M)
 	table = re.findall(r"/\* SpellID::(\w+)\s*\*/ SpellIcon::(\w+),", text)
 	return {names.index(icon) for _, icon in table[:37]}, names.index("Empty")
@@ -236,9 +239,9 @@ def icons(name, width, used, blank):
 def item_pictures():
 	"""By cursor id: the pad's cursors, and the pictures of the items the shareware's two levels can see: the base items up to
 	level 16 (the most a shop of the original offers to a low character) and the uniques up to level 6."""
-	widths = [int(x) for x in read(OWN + "data/inv/objcurs-widths.txt").split()]
+	widths = [int(x) for x in read(folders.upstream("assets/data/inv/objcurs-widths.txt")).split()]
 	frames = cel_frames("data/inv/objcurs", widths)
-	body = read(SOURCE + "tables/itemdat.h").decode()
+	body = read(folders.upstream("Source/tables/itemdat.h")).decode()
 	body = body[body.index("enum item_cursor_graphic"):]
 	body = body[body.index("{") + 1:body.index("};")]
 	ids, value = {}, 0
@@ -249,7 +252,7 @@ def item_pictures():
 			ids[found[1]] = value
 			value += 1
 	def table(name):
-		return list(csv.DictReader(open(OWN + "txtdata/items/" + name, encoding="utf-8"), delimiter="\t"))
+		return list(csv.DictReader(open(folders.upstream("assets/txtdata/items/" + name), encoding="utf-8"), delimiter="\t"))
 	base = table("itemdat.tsv")
 	column = [c for c in base[0] if "cursor" in c.lower()][0]
 	# Rows 62 to 70 are Hellfire's.
@@ -296,29 +299,10 @@ def block_write(path, files):
 
 def trns():
 	files = {}
-	for name in sorted(os.listdir(OWN + "fonts")):
+	for name in sorted(os.listdir(folders.upstream("assets/fonts"))):
 		if name.endswith(".trn"):
-			files["fonts/" + name] = bytes([0]) + solid(read(OWN + "fonts/" + name)[1:])
+			files["fonts/" + name] = bytes([0]) + solid(read(folders.upstream("assets/fonts/" + name))[1:])
 	return files
-
-def character_background():
-	"""The original's LoadCharPanel, run by the test's build in WSL over a block with what it reads."""
-	files = block_read("data/disc/LOGIC2.BIN")
-	for name in ("charbg", "boxleftend", "boxmiddle", "boxrightend"):
-		files["data/%s.clx" % name] = clx_black(read(OWN + "data/%s.clx" % name))
-	files["fonts/12-00.clx"] = font("12-00")
-	files.update(trns())
-	os.makedirs("build", exist_ok=True)
-	block_write("build/ui-bake.bin", files)
-	with open("build/ui-bake.txt", "w", newline="\n") as f:
-		f.write("seed 1\n")
-	here = os.getcwd().replace("\\", "/")
-	here = "/mnt/" + here[0].lower() + here[2:]
-	subprocess.run(["wsl", "-e", "sh", "-c", "cd '%s' && UI_BAKE=build/ui-char.raw UI_DRAW=0 ~/diablo-ui/ui_pc build/ui-bake.bin data/disc/TABLES.BIN build/ui-bake.txt 1 > build/ui-bake.log 2>&1" % here],
-		check=True)
-	picture = read("build/ui-char.raw")
-	assert len(picture) == 320 * 352
-	return picture
 
 def clx_dots(data):
 	"""A CLX list's frames as rows from the top, None where nothing is."""
@@ -342,6 +326,30 @@ def clx_dots(data):
 		frames.append([out[y:y + width] for y in range(0, len(out), width)][::-1])
 	return frames
 
+# charpanel.cpp's panelEntries with a value: where its box is, and how long.
+CHARACTER_BOXES = ((9, 14, 150), (161, 14, 149), (57, 52, 57), (211, 52, 99), (211, 80, 99), (88, 135, 45), (135, 135, 45), (88, 163, 45), (135, 163, 45),
+	(88, 191, 45), (135, 191, 45), (88, 219, 45), (135, 219, 45), (88, 248, 45), (211, 127, 99), (253, 163, 57), (253, 191, 57), (253, 219, 57),
+	(88, 284, 45), (135, 284, 45), (88, 312, 45), (135, 312, 45), (253, 256, 57), (253, 284, 57), (253, 313, 57))
+
+def character_background():
+	"""What the original's LoadCharPanel makes, less its words: the panel's picture, and a box for each value."""
+	def sprite(name):
+		return clx_dots(clx_black(read(folders.upstream("assets/data/%s.clx" % name))))[0]
+	out = [[dot or 0 for dot in row] for row in sprite("charbg")]
+	left, middle, right = sprite("boxleftend"), sprite("boxmiddle"), sprite("boxrightend")
+	def put(rows, x, y, width):
+		for n, row in enumerate(rows):
+			for i, dot in enumerate(row[:width]):
+				if dot is not None:
+					out[y + n][x + i] = dot
+	for x, y, length in CHARACTER_BOXES:
+		inner = length - len(left[0]) - len(right[0])
+		put(left, x, y, len(left[0]))
+		put(middle, x + len(left[0]), y, inner)
+		put(right, x + len(left[0]) + inner, y, len(right[0]))
+	assert len(out) == 352 and len(out[0]) == 320
+	return bytes(dot for row in out for dot in row)
+
 def panel_dots(name):
 	frame = cel_frames(name, 320)[0]
 	assert len(frame[1]) == 352
@@ -352,6 +360,7 @@ def infra(table):
 	return table[:DARK] + table[SHADOW:SHADOW + 1] + table[DARK + 1:]
 
 def main():
+	ui_open()
 	padart.check()
 	panel = cel_frames("ctrlpan/panel8", 640)[0]
 	assert len(panel[1]) == 144, len(panel[1])
@@ -386,19 +395,20 @@ def main():
 		"fonts/30-00.clx": font("30-00"),
 		# 42 is only the death's and the pause's words.
 		"fonts/42-00.clx": font("42-00", "You have diedHas muertoPausea?"),
-		"plrgfx/infra.trn": bytes([0]) + solid(infra(read("data/spawn/plrgfx/infra.trn")))[1:],
+		"plrgfx/infra.trn": bytes([0]) + solid(infra(read(folders.spawn("plrgfx/infra.trn"))))[1:],
 	}
 	files.update(trns())
-	os.makedirs("data/disc", exist_ok=True)
-	orbs.show(files["orbs"], PALETTES[2], (orbs.ROWS, 50, 1, 0), "out/orbs/orbs.png")
-	block_write(OUT, files)
+	if folders.LOOK is not None:
+		orbs.show(files["orbs"], PALETTES[2], (orbs.ROWS, 50, 1, 0), os.path.join(folders.LOOK, "orbs/orbs.png"))
+	path = folders.disc(OUT)
+	block_write(path, files)
 	groups = {}
 	for name, data in files.items():
 		key = "fonts/*.trn" if name.endswith(".trn") and name.startswith("fonts/") else name
 		groups[key] = groups.get(key, 0) + len(data)
 	for name, size in sorted(groups.items(), key=lambda g: -g[1]):
 		print("%8d %s" % (size, name))
-	print("%s: %d entries, %d bytes, read back; black is %d, 254 is %d" % (OUT, len(files), os.path.getsize(OUT), BLACK, DARK))
+	print("%s: %d entries, %d bytes, read back; black is %d, 254 is %d" % (OUT, len(files), os.path.getsize(path), BLACK, DARK))
 
 if __name__ == "__main__":
 	main()

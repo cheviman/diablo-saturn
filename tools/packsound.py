@@ -3,8 +3,9 @@
 	Description:  The sounds of the player's own spawn.mpq for game/sound.c: the effects every level needs (SFX.BIN), one file
 	              of sounds for each kind of monster (<kind>.SND) and the music as CD audio tracks (tracks/*.WAV).
 	              Usage: py -3.14t -I packsound.py <spawn.mpq> <DevilutionX folder> <out folder>
-	Version:      0.1.0
+	Version:      0.2.0
 	Created:      26-12-2026
+	Modified:     31-12-2026 (0.2.0: tools/mp3.py in place of ffmpeg, and a function, for make_disc.py)
 	Author:       Sebastian Toyos
 
 	The samples are signed 8-bit, each one scaled to full range, with the level that brings it back in its entry: the SCSP's
@@ -16,12 +17,13 @@ import array
 import math
 import os
 import struct
-import subprocess
 import sys
 import wave
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import folders
+import mp3
 import mpq
 
 THREADS = 10
@@ -115,12 +117,8 @@ MONSTER_SECONDS = {"a": 1.0, "h": 0.8, "d": 1.1, "s": 1.1}
 MUSIC = [("stowne", "TOWN"), ("slvla", "DUNGEON"), ("sintro", "INTRO")]
 
 
-def decode(data, rate, channels=1):
-	done = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-ac", str(channels), "-ar", str(rate), "-f", "s16le", "pipe:1"],
-		input=data, capture_output=True, check=True)
-	out = array.array("h")
-	out.frombytes(done.stdout)
-	return out
+def decode(data, rate):
+	return mp3.pcm_resample(mp3.mp3_decode(data), rate)
 
 
 def sample_make(data, rate_name, seconds):
@@ -207,8 +205,13 @@ def monster_stems(tree):
 	return sorted({(row[sound] or row[assets]).lower() for row in rows[1:]})
 
 
-def music_write(archive, name, path):
-	samples = decode(archive.read("music\\%s.mp3" % name), 44100, 2)
+def music_write(archive, name, path, pool):
+	"""One channel's samples on both, at half the power each, as ffmpeg gave them and the levels were chosen by."""
+	one = mp3.pcm_resample(mp3.mp3_decode(archive.read("music\\%s.mp3" % name), pool), 44100, pool, math.sqrt(.5))
+	samples = array.array("h", bytes(4 * len(one)))
+	samples[::2] = samples[1::2] = one
+	if sys.byteorder == "big":
+		samples.byteswap()
 	with wave.open(path, "wb") as out:
 		out.setnchannels(2)
 		out.setsampwidth(2)
@@ -217,9 +220,8 @@ def music_write(archive, name, path):
 	return len(samples) // 2 / 44100
 
 
-def main():
-	archive = mpq.Archive(sys.argv[1])
-	tree, out_folder = sys.argv[2], sys.argv[3]
+def sounds_write(archive_path, tree, out_folder):
+	archive = mpq.Archive(archive_path)
 	os.makedirs(os.path.join(out_folder, "tracks"), exist_ok=True)
 	rows = [line.split("\t") for line in open(os.path.join(tree, "assets/txtdata/sound/effects.tsv"), encoding="utf8").read().splitlines()][1:]
 	with ThreadPoolExecutor(THREADS) as pool:
@@ -231,7 +233,9 @@ def main():
 
 		stems = monster_stems(tree)
 		sizes = []
-		for stem, made in zip(stems, pool.map(lambda s: monster_pack(archive, s), stems)):
+		steps = len(stems) + len(MUSIC)
+		for number, (stem, made) in enumerate(zip(stems, pool.map(lambda s: monster_pack(archive, s), stems))):
+			folders.tell("sound", number + 1, steps)
 			if made is None:
 				continue
 			data, first, second = made
@@ -243,9 +247,12 @@ def main():
 		most = sorted((s for s in sizes if s[2] != "GOLM.SND"), reverse=True)[:8]
 		print("the 8 largest kinds: %d bytes of first variants, %d with the second" % (sum(s[0] for s in most), sum(s[0] + s[1] for s in most)))
 
-		for (name, disc), seconds in zip(MUSIC, pool.map(lambda m: music_write(archive, m[0], os.path.join(out_folder, "tracks", m[1] + ".WAV")), MUSIC)):
-			print("tracks/%s.WAV %.1f s, %d bytes" % (disc, seconds, os.path.getsize(os.path.join(out_folder, "tracks", disc + ".WAV"))))
+		for number, (name, disc) in enumerate(MUSIC):
+			folders.tell("sound", len(stems) + number + 1, steps)
+			path = os.path.join(out_folder, "tracks", disc + ".WAV")
+			seconds = music_write(archive, name, path, pool)
+			print("tracks/%s.WAV %.1f s, %d bytes" % (disc, seconds, os.path.getsize(path)))
 
 
 if __name__ == "__main__":
-	main()
+	sounds_write(sys.argv[1], sys.argv[2], sys.argv[3])

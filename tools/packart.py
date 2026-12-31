@@ -7,9 +7,9 @@
 	              is decoded back from its own bytes and compared with the originals. The layout is
 	              notes/art-format.md's.
 	              Usage: py -3.14t -I packart.py <extracted folder> <DevilutionX folder> <out folder>
-	Version:      0.2.0
+	Version:      0.3.0
 	Created:      26-12-2026
-	Modified:     26-12-2026
+	Modified:     31-12-2026 (0.3.0: its folders are tools/folders.py's, for make_disc.py)
 	Author:       Sebastian Toyos
 
 	All files are big-endian, as the SH-2 reads them.
@@ -26,10 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 import art
-
-if len(sys.argv) != 4:
-	sys.exit("usage: packart.py <extracted folder> <DevilutionX folder> <out folder>")
-ROOT, UPSTREAM, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+import folders
 
 THREADS = 10
 MAGIC_ART, MAGIC_TIL, MAGIC_SCREEN = 0x44415254, 0x44544C31, 0x44534332
@@ -81,7 +78,7 @@ def align(data, to=4):
 # The originals.
 
 def table(path):
-	with open(os.path.join(UPSTREAM, "assets/txtdata", path), newline="", encoding="utf-8") as file:
+	with open(os.path.join(folders.UPSTREAM, "assets/txtdata", path), newline="", encoding="utf-8") as file:
 		return list(csv.DictReader(file, delimiter="\t"))
 
 
@@ -464,7 +461,7 @@ def pack_art(job):
 			directions = [[cel_decode(frame, width) for frame in cel_frames(datas[0])]]
 		animations.append((animation, width, directions))
 	data, frames, largest, most = build(animations)
-	path = os.path.join(OUT, name)
+	path = os.path.join(folders.disc("art"), name)
 	with open(path, "wb") as file:
 		file.write(data)
 	data = art.read(path)
@@ -480,7 +477,7 @@ def missile_jobs():
 			one = (int(row["width"]), int(row["numFrames"]))
 			if found.setdefault(row["name"], one) != one:
 				sys.exit("missile %s: two rows that disagree" % row["name"])
-	folder = os.path.join(ROOT, "missiles")
+	folder = os.path.join(folders.SPAWN, "missiles")
 	for name, (width, count) in found.items():
 		files = [name] if count == 1 else ["%s%d" % (name, i + 1) for i in range(count)]
 		paths = [os.path.join(folder, f + ".cl2") for f in files]
@@ -498,13 +495,13 @@ def missile_jobs():
 
 
 def hero_jobs():
-	with open(os.path.join(UPSTREAM, "assets/txtdata/classes/warrior/sprites.tsv"), newline="", encoding="utf-8") as file:
+	with open(os.path.join(folders.UPSTREAM, "assets/txtdata/classes/warrior/sprites.tsv"), newline="", encoding="utf-8") as file:
 		widths = {row["Variable"]: row["Value"] for row in csv.DictReader(file, delimiter="\t")}
 
 	def one(look, animation, column):
 		# Only wln has the death, whatever is held (LoadPlrGFX does the same).
 		kit = "wln" if animation == "dt" else "wl" + look
-		path = os.path.join(ROOT, "plrgfx/warrior", kit, kit + animation + ".cl2")
+		path = os.path.join(folders.SPAWN, "plrgfx/warrior", kit, kit + animation + ".cl2")
 		if look == "b" and animation == "at":
 			column = "bow"
 		return animation, path if os.path.isfile(path) else None, int(widths[column]), "cl2"
@@ -523,10 +520,10 @@ def hero_jobs():
 def item_job():
 	sources = []
 	for name in ITEM_DROP_NAMES:
-		path = os.path.join(ROOT, "items", name + ".cel")
+		path = os.path.join(folders.SPAWN, "items", name + ".cel")
 		if os.path.isfile(path):
 			sources.append((name, path, ITEM_WIDTH, "cel"))
-	for path in sorted(glob.glob(os.path.join(ROOT, "items", "*.cel"))):
+	for path in sorted(glob.glob(os.path.join(folders.SPAWN, "items", "*.cel"))):
 		if os.path.basename(path)[:-4] not in ITEM_DROP_NAMES:
 			print("items/%s: not in ItemDropNames, skipped" % os.path.basename(path))
 	return "ITEMS.ART", sources
@@ -535,7 +532,7 @@ def item_job():
 def towner_job():
 	widths = widths_by(table("towners/towners.tsv"), lambda r: r["animPath"].split("\\")[-1], "animWidth")
 	sources = []
-	for path in sorted(glob.glob(os.path.join(ROOT, "towners", "*", "*.cel"))):
+	for path in sorted(glob.glob(os.path.join(folders.SPAWN, "towners", "*", "*.cel"))):
 		name = os.path.basename(path)[:-4]
 		if name == "cow":
 			sources.append((name, path, COW_WIDTH, "celsheet"))
@@ -551,7 +548,7 @@ def jobs():
 	monsters = widths_by(table("monsters/monstdat.tsv"), lambda r: r["assetsSuffix"].split("\\")[0], "width")
 	specials = {r["assetsSuffix"].split("\\")[0].lower() for r in table("monsters/monstdat.tsv") if r["hasSpecial"].lower() == "true"}
 	out = []
-	for folder in sorted(glob.glob(os.path.join(ROOT, "monsters", "*"))):
+	for folder in sorted(glob.glob(os.path.join(folders.SPAWN, "monsters", "*"))):
 		if not os.path.isdir(folder):
 			continue
 		name = os.path.basename(folder)
@@ -568,12 +565,12 @@ def jobs():
 			by_letter.pop("s", None)
 		out.append((name.upper() + ".ART", [(a, by_letter.get(a), monsters[name], "cl2") for a in MONSTER_ANIMATIONS]))
 
-	out.append(("HERO.ART", [(a, os.path.join(ROOT, "plrgfx/warrior", kit, kit + a + ".cl2"), width, "cl2")
+	out.append(("HERO.ART", [(a, os.path.join(folders.SPAWN, "plrgfx/warrior", kit, kit + a + ".cl2"), width, "cl2")
 		for a, kit, width in HERO_ANIMATIONS]))
 
 	objects = widths_by(table("objects/objdat.tsv"), lambda r: r["file"], "animWidth")
 	sources = []
-	for path in sorted(glob.glob(os.path.join(ROOT, "objects", "*.cel"))):
+	for path in sorted(glob.glob(os.path.join(folders.SPAWN, "objects", "*.cel"))):
 		name = os.path.basename(path)[:-4]
 		if name not in objects:
 			print("objects/%s.cel: in no row of objdat.tsv, skipped" % name)
@@ -752,7 +749,7 @@ def pack_tiles(job):
 	at_blocks = at_places + len(places)
 	head = struct.pack(">8I", MAGIC_TIL, len(tiles.pieces), len(offsets), at_pieces, at_places, at_blocks, high,
 		len(specials))
-	path = os.path.join(OUT, file_name)
+	path = os.path.join(folders.disc("art"), file_name)
 	with open(path, "wb") as file:
 		file.write(head + micros + places + bytes(blocks))
 	data = art.read(path)
@@ -778,16 +775,16 @@ def pack_screen(job):
 	at_palettes = 16
 	at_lights = at_palettes + len(palettes)
 	data = struct.pack(">4I", MAGIC_SCREEN, at_palettes, at_lights, black) + palettes + bytes(lights)
-	with open(os.path.join(OUT, file_name), "wb") as file:
+	with open(os.path.join(folders.disc("art"), file_name), "wb") as file:
 		file.write(data)
 	return "%s %d bytes: black is %d" % (file_name, len(data), black)
 
 
 def main():
 	began = time.time()
-	os.makedirs(OUT, exist_ok=True)
+	os.makedirs(folders.disc("art"), exist_ok=True)
 	work = jobs()
-	l1, town = os.path.join(ROOT, "levels/l1data"), os.path.join(ROOT, "levels/towndata")
+	l1, town = os.path.join(folders.SPAWN, "levels/l1data"), os.path.join(folders.SPAWN, "levels/towndata")
 	tile_jobs = [("L1.TIL", art.Tileset(l1, "l1", PIECE_BLOCKS), os.path.join(l1, "l1s.cel")),
 		("TOWN.TIL", art.Tileset(town, "town", TOWN_BLOCKS), os.path.join(town, "towns.cel"))]
 	# SCREEN.BIN is l1.pal's, as before; 0 is the town's and 1 to 5 the cathedral's the game picks from.
@@ -798,7 +795,8 @@ def main():
 	totals = [0, 0, 0]
 	with ThreadPoolExecutor(THREADS) as pool:
 		others = [pool.submit(pack_tiles, job) for job in tile_jobs] + [pool.submit(pack_screen, job) for job in screen_jobs]
-		for name, raw, size, frames, largest, most in pool.map(pack_art, work):
+		for number, (name, raw, size, frames, largest, most) in enumerate(pool.map(pack_art, work)):
+			folders.tell("art", number + 1, len(work))
 			print(row % (name, raw, size, "%.1f%%" % (100 * size / raw), frames, "%dx%d" % largest, most), flush=True)
 			totals = [totals[0] + raw, totals[1] + size, totals[2] + frames]
 		print(row % ("total", totals[0], totals[1], "%.1f%%" % (100 * totals[1] / totals[0]), totals[2], "", ""))
@@ -810,4 +808,11 @@ def main():
 	print("all checks passed, %.1f s" % (time.time() - began))
 
 
-main()
+if __name__ == "__main__":
+	if len(sys.argv) != 4:
+		sys.exit("usage: packart.py <extracted folder> <DevilutionX folder> <out folder>, which is a disc folder's art")
+	folders.SPAWN, folders.UPSTREAM = sys.argv[1], sys.argv[2]
+	if os.path.basename(os.path.normpath(sys.argv[3])) != "art":
+		sys.exit("the out folder is called art")
+	folders.DISC = os.path.dirname(os.path.normpath(sys.argv[3]))
+	main()

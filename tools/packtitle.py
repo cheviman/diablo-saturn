@@ -2,8 +2,9 @@
 # Description:  Makes data/disc/TITLE.BIN, what game/title.c shows, from the shareware's art and the original's fonts: py -3.14t -I
 #               tools/packtitle.py, from the project's folder (PIL). With --show it also reads TITLE.BIN back, by the rules of the C,
 #               and writes a PNG of each state to out/title/.
-# Version:      0.1.0
+# Version:      0.1.1
 # Created:      26-12-2026
+# Modified:     31-12-2026 (0.1.1: its folders are tools/folders.py's, for make_disc.py)
 # Author:       Sebastian Toyos
 #
 # The file, big-endian; every block is an LZ4 block (Janus's bcl_lz4_decompress() reads them):
@@ -24,10 +25,9 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import padart
+import folders
 
-ART = "data/spawn/ui_art/"
-OWN = "upstream/devilutionx/assets/fonts/"
-OUT = "data/disc/TITLE.BIN"
+OUT = "TITLE.BIN"
 SCREEN_WIDTH, SCREEN_HEIGHT = 640, 448
 
 # The picture: title.pcx's rows from PICTURE_FROM on, at the top of the screen. The rest is black, and the credit line is left out.
@@ -56,7 +56,7 @@ MENUS = (("CONTINUE", "NEW GAME", "OPTIONS"), ("CONTINUAR", "NUEVA PARTIDA", "OP
 # The CONTROLS page's: the pad at the left, and its lines beside it.
 PAD_LEFT, PAD_LINES_LEFT, PAD_LINES_WIDTH = 32, 324, 280
 # The menus' own gold and silver are too dark for small letters on a television: these are the game's, by the town's palette.
-LETTERS_PALETTE = "data/spawn/levels/towndata/town.pal"
+LETTERS_PALETTE = "levels/towndata/town.pal"
 
 HEADER = struct.Struct(">4s16H")
 SPRITE = struct.Struct(">I2H")
@@ -156,7 +156,7 @@ def rgb555(colour):
 
 
 def pcx(name):
-	image = Image.open(ART + name + ".pcx")
+	image = Image.open(folders.spawn("ui_art/" + name + ".pcx"))
 	raw = image.getpalette()
 	colours = [tuple(raw[i:i + 3]) for i in range(0, len(raw), 3)]
 	colours += [(0, 0, 0)] * (256 - len(colours))
@@ -165,7 +165,7 @@ def pcx(name):
 
 def font(name):
 	"""The glyphs of a CLX font's page 00: (width, rows from the top), a dot None or its index."""
-	with open(OWN + name + ".clx", "rb") as f:
+	with open(folders.upstream("assets/fonts/" + name + ".clx"), "rb") as f:
 		data = f.read()
 	count = struct.unpack_from("<I", data)[0]
 	places = struct.unpack_from("<%dI" % (count + 1), data, 4)
@@ -208,7 +208,7 @@ def line(text, glyphs, translation, colours, spacing):
 
 
 def translation(name):
-	with open(OWN + name + ".trn", "rb") as f:
+	with open(folders.upstream("assets/fonts/" + name + ".trn"), "rb") as f:
 		return f.read()
 
 
@@ -247,7 +247,7 @@ def letters(colours):
 	shades = sorted({dot for _, (_, glyph) in kept for row in glyph for dot in row if dot is not None})
 	assert len(shades) < SHADES, len(shades)
 	number = {None: 0, **{shade: i + 1 for i, shade in enumerate(shades)}}
-	with open(LETTERS_PALETTE, "rb") as f:
+	with open(folders.spawn(LETTERS_PALETTE), "rb") as f:
 		raw = f.read()
 	height = used[-1] + 1 - used[0]
 	# A glyph is a character of the VDP1's: a multiple of 8 dots across, and of 32 bytes in all (CMDSRCA).
@@ -326,7 +326,7 @@ def build():
 
 	# The pad of the CONTROLS page, and its keys lit.
 	padart.check()
-	with open(LETTERS_PALETTE, "rb") as f:
+	with open(folders.spawn(LETTERS_PALETTE), "rb") as f:
 		raw = f.read()
 	for rows in padart.indexed(raw, 0):
 		sprite([[None if dot is None else tuple(raw[dot * 3:dot * 3 + 3]) for dot in row] for row in rows], len(rows[0]))
@@ -355,9 +355,7 @@ def build():
 	out += bytes(at - len(out)) + body
 	assert len(out) <= FILE_MOST, len(out)
 	place_check(out, plain)
-	os.makedirs("data/disc", exist_ok=True)
-	with open(OUT, "wb") as f:
-		f.write(out)
+	folders.disc_write(OUT, out)
 	print("%s: %d bytes; %d colours in the sprites; logo %d x %d, %d bytes a frame; picture %d packed, words %d, logo %d" % (OUT, len(out),
 	    len(colours.list), x1 - x0, y1 - y0, len(logo[0]), len(packed[0]), len(packed[1]), sum(map(len, packed[BLOCK_LOGO:BLOCK_FONT]))))
 	print("the options' letters: %d rows, %d bytes, %d packed" % (text_height, len(text), len(packed[BLOCK_FONT])))
@@ -378,7 +376,7 @@ def place_check(data, plain):
 
 def show():
 	"""TITLE.BIN back into pictures, by the header's places and the C's rules alone."""
-	with open(OUT, "rb") as f:
+	with open(folders.disc(OUT), "rb") as f:
 		data = f.read()
 	(magic, logo_x, logo_y, left_width, right_width, logo_height, picture_height, black, menu_y, menu_pitch, share_y, english_left,
 	    spanish_left, english_right, spanish_right, count, text_height) = HEADER.unpack_from(data)
@@ -410,7 +408,8 @@ def show():
 	def centred(image, n, y):
 		put_sprite(image, n, (SCREEN_WIDTH - sprites[n][1]) // 2, y - sprites[n][2] // 2)
 
-	os.makedirs("out/title", exist_ok=True)
+	folder = os.path.join(folders.LOOK, "title")
+	os.makedirs(folder, exist_ok=True)
 	for name, choice, frame, spin in (("continue", 0, 0, 0), ("newgame", 1, 5, 3), ("first", 1, 9, 0), ("continuar", 1, 2, 0)):
 		spanish = name == "continuar"
 		focus_left, focus_right = (spanish_left, spanish_right) if spanish else (english_left, english_right)
@@ -426,7 +425,7 @@ def show():
 				put_sprite(image, 4 + spin, focus_left, y - FOCUS_SIZE // 2)
 				put_sprite(image, 4 + spin, focus_right, y - FOCUS_SIZE // 2)
 		centred(image, 3, share_y)
-		image.save("out/title/%s.png" % name)
+		image.save(os.path.join(folder, name + ".png"))
 		print("out/title/%s.png" % name)
 	# The options' CONTROLS page, by game/title.c's numbers, with C chosen.
 	image = back.point(lambda value: max(0, value - 110))
@@ -463,11 +462,11 @@ def show():
 			write(label, PAD_LINES_LEFT, y, gold)
 			write(value, PAD_LINES_LEFT + PAD_LINES_WIDTH - width_of(value), y, gold)
 		y += 30
-	image.save("out/title/options.png")
+	image.save(os.path.join(folder, "options.png"))
 
 
 if __name__ == "__main__":
-	if "--show" not in sys.argv[1:] or not os.path.exists(OUT) or "--build" in sys.argv[1:]:
+	if "--show" not in sys.argv[1:] or not os.path.exists(folders.disc(OUT)) or "--build" in sys.argv[1:]:
 		build()
 	if "--show" in sys.argv[1:]:
 		show()

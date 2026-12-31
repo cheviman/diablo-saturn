@@ -2,8 +2,9 @@
 # Description:  The control pad that the options' CONTROLS page shows, drawn here from its own lines: tools/packtitle.py and tools/packui.py
 #               put it in their files, each in its colours. By itself, py -3.14t tools/padart.py, from the project's folder: writes
 #               game/padart.h, with the places the C has to know, and a look at it, out/padart.png.
-# Version:      0.1.0
+# Version:      0.1.1
 # Created:      28-12-2026
+# Modified:     31-12-2026 (0.1.1: from any folder)
 # Author:       Sebastian Toyos
 import math
 import os
@@ -12,8 +13,10 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFilter
 
-FONT = "upstream/devilutionx/assets/fonts/24-00.clx"
-HEADER = "game/padart.h"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import folders
+
+HEADER = folders.own("game/padart.h")
 # A multiple of 8: a VDP1 character's width is. The heights are of a picture of 448 rows over 4:3, so a circle is 15/14 as wide as it is high.
 WIDTH, HEIGHT = 280, 184
 WIDER = 15 / 14
@@ -31,7 +34,7 @@ SHOULDERS = [("L", 74, 29), ("R", 206, 29)]
 
 def glyphs():
 	"""The letters of the game's menus, brought down to LETTER rows: how much of each dot they cover."""
-	with open(FONT, "rb") as f:
+	with open(folders.upstream("assets/fonts/24-00.clx"), "rb") as f:
 		data = f.read()
 	count = struct.unpack_from("<I", data)[0]
 	places = struct.unpack_from("<%dI" % (count + 1), data, 4)
@@ -245,8 +248,8 @@ def main():
 		if n:
 			box = boxes()[n - 1]
 			put(made[n], x0 + box[0], y0 + box[1], (255, 214, 120))
-	os.makedirs("out", exist_ok=True)
-	sheet.save("out/padart.png")
+	os.makedirs(folders.LOOK, exist_ok=True)
+	sheet.save(os.path.join(folders.LOOK, "padart.png"))
 	print("%s, out/padart.png; %s" % (HEADER, " ".join("%dx%d" % box[2:] for box in boxes())))
 
 

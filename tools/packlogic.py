@@ -4,19 +4,15 @@
 	              (LOGIC.BIN) and the tables read once at the start (TABLES.BIN).
 	              Usage: py -3.14t packlogic.py <DevilutionX> <extracted folder> <out LOGIC.BIN> [<out TABLES.BIN>]
 	              Without the last one everything goes in the first.
-	Version:      0.2.0
+	Version:      0.3.0
 	Created:      26-12-2026
-	Modified:     26-12-2026
+	Modified:     31-12-2026 (0.3.0: functions, for make_disc.py)
 	Author:       Sebastian Toyos
 """
 
 import os
 import struct
 import sys
-
-if len(sys.argv) not in (4, 5):
-	sys.exit("usage: packlogic.py <DevilutionX> <extracted folder> <out LOGIC.BIN> [<out TABLES.BIN>]")
-
 
 def gather(root, inside, ends):
 	found = {}
@@ -29,25 +25,15 @@ def gather(root, inside, ends):
 	return found
 
 
-# Every class's tables stay: LoadClassesAttributes reads each class of classdat.tsv, the shareware's or not.
-tables = gather(os.path.join(sys.argv[1], "assets"), "txtdata", (".tsv",))
-files = {}
-for inside, ends in (("levels/l1data", (".sol", ".til", ".min", ".dun", ".amp")), ("levels/towndata", (".sol", ".til", ".min", ".dun")),
-		("monsters", (".trn",))):
-	files.update(gather(sys.argv[2], inside, ends))
-# The town by tiles of the map, and what each is on it: DevilutionX's own. InitTown and InitAutomap read them.
-files.update(gather(os.path.join(sys.argv[1], "assets"), "levels/towndata", ("automap.dun", "automap.amp")))
-# InitTowners reads its tables each time the hero comes to the town.
-files.update(gather(os.path.join(sys.argv[1], "assets"), "txtdata/towners", (".tsv",)))
-
-
 LEVELS_NOT_THERE = ("/sklkng1.dun", "/sklkng2.dun", "/skngdo.dun", "/vile1.dun", "/vile2.dun", "/banner1.dun", "/banner2.dun")
 
 
-def cursors():
+def cursors(upstream, spawn):
 	"""The items' pictures as CLX with no dots: the logic asks only how large each one is."""
-	cel = open(os.path.join(sys.argv[2], "data/inv/objcurs.cel"), "rb").read()
-	widths = [int(w) for w in open(os.path.join(sys.argv[1], "assets/data/inv/objcurs-widths.txt")).read().split()]
+	with open(os.path.join(spawn, "data/inv/objcurs.cel"), "rb") as file:
+		cel = file.read()
+	with open(os.path.join(upstream, "assets/data/inv/objcurs-widths.txt")) as file:
+		widths = [int(w) for w in file.read().split()]
 	count = struct.unpack_from("<I", cel)[0]
 	offsets = struct.unpack_from("<%dI" % (count + 1), cel, 4)
 	sprites = []
@@ -64,7 +50,22 @@ def cursors():
 	return struct.pack("<%dI" % (count + 2), count, *places) + b"".join(sprites)
 
 
-files["data/inv/objcurs.clx"] = cursors()
+def tables_read(upstream):
+	"""Every class's tables stay: LoadClassesAttributes reads each class of classdat.tsv, the shareware's or not."""
+	return gather(os.path.join(upstream, "assets"), "txtdata", (".tsv",))
+
+
+def files_read(upstream, spawn):
+	files = {}
+	for inside, ends in (("levels/l1data", (".sol", ".til", ".min", ".dun", ".amp")), ("levels/towndata", (".sol", ".til", ".min", ".dun")),
+			("monsters", (".trn",))):
+		files.update(gather(spawn, inside, ends))
+	# The town by tiles of the map, and what each is on it: DevilutionX's own. InitTown and InitAutomap read them.
+	files.update(gather(os.path.join(upstream, "assets"), "levels/towndata", ("automap.dun", "automap.amp")))
+	# InitTowners reads its tables each time the hero comes to the town.
+	files.update(gather(os.path.join(upstream, "assets"), "txtdata/towners", (".tsv",)))
+	files["data/inv/objcurs.clx"] = cursors(upstream, spawn)
+	return files
 
 
 def write(path, files):
@@ -91,10 +92,25 @@ def write(path, files):
 	print("%s: %d files, %d bytes, read back" % (os.path.basename(path), len(names), len(data)))
 
 
-if len(sys.argv) == 5:
-	# The tables no code reads: the *-unused ones.
-	# Nor the played game which blocks a piece has (game/view.c's files say it), or the maps of levels that the shareware hasn't.
-	write(sys.argv[3], {name: data for name, data in files.items() if not name.endswith((".min",) + LEVELS_NOT_THERE)})
-	write(sys.argv[4], {name: data for name, data in tables.items() if not name.endswith("-unused.tsv")})
-else:
-	write(sys.argv[3], {**files, **tables})
+def played_write(upstream, spawn, path):
+	"""The played game's: not which blocks a piece has (game/view.c's files say it), nor the maps of levels that the shareware hasn't."""
+	write(path, {name: data for name, data in files_read(upstream, spawn).items() if not name.endswith((".min",) + LEVELS_NOT_THERE)})
+
+
+def tables_write(upstream, path):
+	"""But the tables that no code reads: the *-unused ones."""
+	write(path, {name: data for name, data in tables_read(upstream).items() if not name.endswith("-unused.tsv")})
+
+
+def main():
+	if len(sys.argv) == 5:
+		played_write(sys.argv[1], sys.argv[2], sys.argv[3])
+		tables_write(sys.argv[1], sys.argv[4])
+	elif len(sys.argv) == 4:
+		write(sys.argv[3], {**files_read(sys.argv[1], sys.argv[2]), **tables_read(sys.argv[1])})
+	else:
+		sys.exit("usage: packlogic.py <DevilutionX> <extracted folder> <out LOGIC.BIN> [<out TABLES.BIN>]")
+
+
+if __name__ == "__main__":
+	main()

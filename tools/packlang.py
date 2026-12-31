@@ -2,8 +2,9 @@
 # Description:  Makes data/disc/SPANISH.BIN, the texts logic/language.cpp gives in place of the English ones: py -3.14t tools/packlang.py,
 #               from the project's folder. They are DevilutionX's own translation (Translations/es.po, by its translators), only what this
 #               game can show, and OWN, the words that are this port's. It says which texts of the sources have no translation.
-# Version:      0.1.0
+# Version:      0.1.1
 # Created:      27-12-2026
+# Modified:     31-12-2026 (0.1.1: from any folder)
 # Author:       Sebastian Toyos
 #
 # The file stays in low work RAM for the whole game, so the speeches, two thirds of it, are packed. Big-endian:
@@ -20,8 +21,10 @@ import re
 import struct
 import zlib
 
-ROOT = "upstream/devilutionx/"
-OUT = "data/disc/SPANISH.BIN"
+import folders
+
+ROOT = folders.upstream("")
+OUT = folders.disc("SPANISH.BIN")
 # es.po names the sources of its day: control.cpp is a folder now. The rest is of the files the game is built of.
 MORE = {"Source/control.cpp", "Source/gmenu.cpp"}
 # They are in the build, but nothing of this game shows them: the menus' settings and the keyboard's help.
@@ -87,7 +90,7 @@ def po(path):
 def built():
 	names = set()
 	for path in ("logic/some.txt", "logic/ui-sources.txt"):
-		with open(path) as f:
+		with open(folders.own(path)) as f:
 			names |= {"Source/" + line.strip() for line in f if line.strip() and not line.startswith("#")}
 	return names
 
