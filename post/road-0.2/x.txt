@@ -1,9 +1,11 @@
 1/4 (video: diablo.mp4)
 Road to Janus 0.2: Diablo.
 
-Stay a while and listen. That's Tristram in high resolution, on a Sega Saturn: 30 fps in town, 29 to 30 in most fights, in our emulator.
+Diablo turns 30, and this is my present: Tristram in high resolution, on a Sega Saturn. 30 fps in town, 29 to 30 in most fights, in our emulator.
 
-#SegaSaturn #Diablo #homebrew
+Stay a while and listen.
+
+#SegaSaturn #Diablo #Diablo30 #homebrew
 
 2/4 (pictures: 06, 05, 07)
 We had the PC's HUD, made for a mouse. The Saturn has a pad, so we built a new one: the orbs stay, everything else is a button away, and you choose which button.
