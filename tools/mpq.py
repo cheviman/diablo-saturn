@@ -2,8 +2,11 @@
 	Name:         mpq.py
 	Description:  Reads Diablo's MPQ archives (version 0: PKWARE implode, encrypted sectors) and writes the files
 	              the names of DevilutionX's source lead to. Usage: py -I mpq.py <archive> <source tree> <out folder>
-	Version:      0.1.0
+	              py -I mpq.py --names <archive> <source tree> writes tools/spawn_names.txt, the names that are there, which is
+	              what make_disc.py goes by: a player has no source tree.
+	Version:      0.2.0
 	Created:      26-12-2026
+	Modified:     31-12-2026 (0.2.0: the list of names)
 	Author:       Sebastian Toyos
 
 	The archive keeps hashes, not names, so the names come from the source's strings and from the tables that build
@@ -29,6 +32,7 @@ BASE = [3, 2, 4, 5, 6, 7, 8, 9, 10, 12, 16, 24, 40, 72, 136, 264]
 EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]
 END_OF_STREAM = 519
 CODE_BITS = 13
+NAMES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spawn_names.txt")
 
 FLAG_IMPLODE = 0x100
 FLAG_COMPRESS = 0x200
@@ -244,25 +248,41 @@ def candidate_names(tree):
 	return names
 
 
+def files_write(archive, names, folder, threads=12):
+	"""The files by these names, in the folder; how many bytes."""
+	def one(name):
+		data = archive.read(name)
+		path = os.path.join(folder, *name.split("\\"))
+		os.makedirs(os.path.dirname(path), exist_ok=True)
+		with open(path, "wb") as out:
+			out.write(data)
+		return len(data)
+
+	with ThreadPoolExecutor(threads) as pool:
+		return sum(pool.map(one, names))
+
+
+def names_read():
+	with open(NAMES, encoding="utf-8") as file:
+		return [line.strip() for line in file if line.strip() and not line.startswith("#")]
+
+
 def main():
+	listing = sys.argv[1] == "--names"
+	if listing:
+		del sys.argv[1]
 	archive = Archive(sys.argv[1])
 	names = sorted({n.lower() for n in candidate_names(sys.argv[2])})
 	found = [n for n in names if archive.find(n) is not None]
 	real = sum(1 for b in archive.blocks if b[3] & FLAG_EXISTS and b[2])
 	print("names tried %d, found %d of %d files" % (len(names), len(found), real), flush=True)
 	wanted = [n for n in found if not n.endswith((".wav", ".smk"))]
+	if listing:
+		with open(NAMES, "w", encoding="utf-8", newline="\n") as out:
+			out.write("# The names of the shareware's files, but the sounds and the videos (tools/mpq.py --names writes it).\n" + "".join(name + "\n" for name in wanted))
+		return
 	start = time.time()
-
-	def one(name):
-		data = archive.read(name)
-		path = os.path.join(sys.argv[3], *name.split("\\"))
-		os.makedirs(os.path.dirname(path), exist_ok=True)
-		with open(path, "wb") as out:
-			out.write(data)
-		return len(data)
-
-	with ThreadPoolExecutor(12) as pool:
-		total = sum(pool.map(one, wanted))
+	total = files_write(archive, wanted, sys.argv[3])
 	print("written %d files, %d bytes, %.1f s" % (len(wanted), total, time.time() - start))
 	sounds = [archive.blocks[archive.find(n)][2] for n in found if n.endswith(".wav")]
 	print("sounds: %d files, %d bytes" % (len(sounds), sum(sounds)))

@@ -3,8 +3,9 @@
 #               folder (PIL). SPLASH.BIN is the ChevimanPorts splash (art/chevimanports.bmp); the rest are NOTICES, in the menu's own
 #               letters over the original's town (menu.pcx): no 4 MB cartridge, and what may be wrong with the saved game. Each is
 #               read back and left in out/still/ as a PNG.
-# Version:      0.1.0
+# Version:      0.1.1
 # Created:      27-12-2026
+# Modified:     31-12-2026 (0.1.1: its folders are tools/folders.py's, for make_disc.py)
 # Author:       Sebastian Toyos
 #
 # The file, big-endian:
@@ -19,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image
+import folders
 from packtitle import BLOCK, SCREEN_HEIGHT, SCREEN_WIDTH, Colours, font, line, lz4, pcx, rgb555, translation, unlz4
 
 HEADER = struct.Struct(">4s6H")
@@ -54,7 +56,7 @@ LARGE = ("42-00", "buttonface", 3, (226, 268))
 SMALL = ("24-00", "white", 1, (322, 350, 378))
 LAST = ("24-00", "buttonface", 1, 414)
 # The menus' own gold and silver are too dark for a television at a distance: these are the game's, by the town's palette.
-LETTERS_PALETTE = "data/spawn/levels/towndata/town.pal"
+LETTERS_PALETTE = "levels/towndata/town.pal"
 SHADOW = 2		# dots right and down, black, so that the letters are read over the picture
 
 
@@ -125,8 +127,7 @@ def fire():
 		body += one + bytes(-len(one) % 4)
 	out += body
 	assert len(out) <= FIRE_MOST, len(out)
-	with open("data/disc/FIRE.BIN", "wb") as f:
-		f.write(out)
+	folders.disc_write("FIRE.BIN", out)
 	print("FIRE.BIN: %d bytes, %d frames of %d x %d, %d colours" % (len(out), FIRE_FRAMES, wide, rows, len(own.list)))
 	return frames, own.list, wide, rows
 
@@ -134,7 +135,7 @@ def fire():
 def notice(back, large, small, last):
 	_, _, _, colours = pcx("menu")
 	image = back
-	with open(LETTERS_PALETTE, "rb") as f:
+	with open(folders.spawn(LETTERS_PALETTE), "rb") as f:
 		raw = f.read(768)
 	bright = [tuple(raw[i:i + 3]) for i in range(0, 768, 3)]
 	image = image.crop((0, MENU_FROM, SCREEN_WIDTH, MENU_FROM + SCREEN_HEIGHT))
@@ -155,7 +156,7 @@ def notice(back, large, small, last):
 
 def splash():
 	# At its own size: 640 x 448 has twice the dots of the other ports' screens, which show it at half.
-	return Image.open("art/chevimanports.bmp").convert("RGB")
+	return Image.open(folders.own("art/chevimanports.bmp")).convert("RGB")
 
 
 def indexed(image):
@@ -188,15 +189,14 @@ def build(name, image):
 		body += one + bytes(-len(one) % 4)
 	out += body
 	assert len(out) <= FILE_MOST, "%s: %d bytes" % (name, len(out))
-	with open("data/disc/" + name, "wb") as f:
-		f.write(out)
+	folders.disc_write(name, out)
 	show(name)
 	print("%s: %d bytes, %d x %d, %d colours of %d" % (name, len(out), width, height, min(there, 255), there))
 
 
 def show(name):
 	"""The file back into a picture, by its own places alone."""
-	with open("data/disc/" + name, "rb") as f:
+	with open(folders.disc(name), "rb") as f:
 		data = f.read()
 	magic, left, top, width, height, rows, count = HEADER.unpack_from(data)
 	colours = struct.unpack_from(">256H", data, HEADER.size)
@@ -205,24 +205,32 @@ def show(name):
 		place, packed, size = BLOCK.unpack_from(data, HEADER.size + 512 + i * BLOCK.size)
 		dots += unlz4(data[place:place + packed], size)
 	assert magic == b"STL1" and len(dots) == width * height and 0 not in dots
+	if folders.LOOK is None:
+		return
 	image = Image.new("RGB", (width, height))
 	image.putdata([tuple((colours[dot] >> shift & 31) << 3 for shift in (0, 5, 10)) for dot in dots])
 	whole = Image.new("RGB", (SCREEN_WIDTH, SCREEN_HEIGHT))
 	whole.paste(image, (left, top))
-	os.makedirs("out/still", exist_ok=True)
-	whole.save("out/still/%s.png" % name.replace(".BIN", ""))
+	os.makedirs(os.path.join(folders.LOOK, "still"), exist_ok=True)
+	whole.save(os.path.join(folders.LOOK, "still", "%s.png" % name.replace(".BIN", "")))
+
+
+def notices_write():
+	"""The notices and the fire, which are made of the player's files."""
+	back = town()
+	for name, texts in NOTICES.items():
+		build(name, notice(back, *texts))
+	frames, own, wide, rows = fire()
+	if folders.LOOK is None:
+		return
+	back.save(os.path.join(folders.LOOK, "still/town.png"))
+	whole = Image.open(os.path.join(folders.LOOK, "still/NOCART.EN.png"))
+	for i, dot in enumerate(frames[7]):
+		if dot != 0:
+			whole.putpixel(((SCREEN_WIDTH - wide) // 2 + i % wide, FIRE_TOP + i // wide), tuple((own[dot] >> shift & 31) << 3 for shift in (0, 5, 10)))
+	whole.save(os.path.join(folders.LOOK, "still/NOCART-fire.png"))
 
 
 if __name__ == "__main__":
 	build("SPLASH.BIN", splash())
-	back = town()
-	os.makedirs("out/still", exist_ok=True)
-	back.save("out/still/town.png")
-	for name, texts in NOTICES.items():
-		build(name, notice(back, *texts))
-	frames, own, wide, rows = fire()
-	whole = Image.open("out/still/NOCART.EN.png")
-	for i, dot in enumerate(frames[7]):
-		if dot != 0:
-			whole.putpixel(((SCREEN_WIDTH - wide) // 2 + i % wide, FIRE_TOP + i // wide), tuple((own[dot] >> shift & 31) << 3 for shift in (0, 5, 10)))
-	whole.save("out/still/NOCART-fire.png")
+	notices_write()

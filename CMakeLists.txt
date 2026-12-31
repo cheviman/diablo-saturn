@@ -2,8 +2,10 @@
 # Description:  Diablo on the Saturn, the measuring disc: a dungeon at 640 x 448 on Janus, with the player's own data.
 #   cmake -S . -B build -G Ninja --toolchain <Janus>/share/janus/cmake/sh2eb-elf.cmake -DJanus_DIR=<Janus>/share/janus/cmake
 #   data/disc comes before: tools/mpq.py and tools/pack.py.
-# Version:      0.1.0
+#   The target play_kit is the played disc without what is made of the player's spawn.mpq: tools/make_disc.py finishes it.
+# Version:      0.2.0
 # Created:      26-12-2026
+# Modified:     31-12-2026 (0.2.0: the played disc's kit and its version)
 # Author:       Sebastian Toyos
 
 cmake_minimum_required(VERSION 3.21)
@@ -32,6 +34,8 @@ endif()
 # What a program made of the logic is compiled and linked with. Not all of it at -O2: it doesn't fit in high work RAM.
 set(LOGIC_OPTIMIZE -Os CACHE STRING "How the logic is compiled: -Os or -O2")
 set(_logic_low .rodata.*devilution* .rodata.*magic_enum* .rodata.*logic_run*)
+# No program says in what folder it was made: assert's __FILE__ in DevilutionX's headers and sources.
+add_compile_options("-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=")
 function(logic_target target)
 	target_include_directories(${target} PRIVATE logic/shim logic upstream/devilutionx/Source upstream/devilutionx/3rdParty/tl)
 	target_compile_definitions(${target} PRIVATE USE_SDL3 NONET NOSOUND UNPACKED_MPQS UNPACKED_SAVES DISABLE_DEMOMODE NDEBUG DVL_EXCEPTIONS=0
@@ -134,15 +138,35 @@ if(PLAY_SAY OR PLAY_SOUND_SAY)
 	set(_play_asserts WORDS)
 endif()
 file(GLOB _play_sound CONFIGURE_DEPENDS data/disc/sound/*.SND data/disc/sound/SFX.BIN)
+# What goes in the package as it is: DevilutionX's tables, its translation and this port's words, and our splash. The rest is Blizzard's, made
+# on the player's computer (tools/make_disc.py), and the kit has only its names.
+set(_play_own data/disc/TABLES.BIN data/disc/SPLASH.BIN data/disc/SPANISH.BIN)
+set(_play_made data/disc/LOGIC2.BIN data/disc/FIRE.BIN data/disc/TITLE.BIN data/disc/CUT0.BIN data/disc/CUT1.BIN data/disc/CUT2.BIN
+	${_play_panel_file} ${_play_art} ${_play_sound})
+foreach(_name NOCART NOROOM NOFORMAT NOSAVE NOREAD)
+	list(APPEND _play_made data/disc/${_name}.EN data/disc/${_name}.ES)
+endforeach()
+set(_play_made_names)
+foreach(_file ${_play_made})
+	get_filename_component(_name "${_file}" NAME)
+	list(APPEND _play_made_names ${_name})
+endforeach()
+# The disc's own header (IP.BIN): the version is of the form Vn.nnn there.
+set(PLAY_VERSION V1.000 CACHE STRING "The played disc's version")
+set(PLAY_DATE 20261231 CACHE STRING "The day of that version")
 saturn_add_disc(play
 	SOURCES ${_play_sources} logic/base.cpp logic/play.cpp logic/kept.cpp logic/choices.cpp logic/sounds.cpp game/sound.c logic/pad.cpp logic/store.cpp logic/noscreen.cpp logic/assets.cpp logic/language.cpp logic/inflate.cpp
 		logic/stubs.cpp logic/saturn.c game/scene.cpp game/view.c game/art.c game/title.c game/still.c game/bitmap.c ${_play_panels}
 		$<$<BOOL:${PLAY_ACTIONS}>:tests/play/actions.cpp>
 	LIBRARIES layer2d bcl
 	ASSERTS ${_play_asserts}
-	FILES data/disc/LOGIC2.BIN data/disc/TABLES.BIN data/disc/SPLASH.BIN data/disc/NOCART.EN data/disc/NOROOM.EN data/disc/NOFORMAT.EN data/disc/NOSAVE.EN data/disc/NOREAD.EN data/disc/NOCART.ES data/disc/NOROOM.ES data/disc/NOFORMAT.ES data/disc/NOSAVE.ES data/disc/NOREAD.ES data/disc/SPANISH.BIN data/disc/FIRE.BIN data/disc/TITLE.BIN data/disc/CUT0.BIN data/disc/CUT1.BIN data/disc/CUT2.BIN ${_play_panel_file} ${_play_art} ${_play_sound} ${PLAY_PADS}
+	FILES ${_play_own} ${_play_made} ${PLAY_PADS}
+	PLAYER_FILES ${_play_made_names}
 	AUDIO_TRACKS data/disc/sound/tracks/TOWN.WAV data/disc/sound/tracks/DUNGEON.WAV data/disc/sound/tracks/INTRO.WAV
+	PLAYER_TRACKS TOWN.WAV DUNGEON.WAV INTRO.WAV
 	IP_TITLE "DIABLO"
+	IP_VERSION ${PLAY_VERSION}
+	IP_RELEASE_DATE ${PLAY_DATE}
 	IP_MASTER_STACK_ADDR 0x06100000
 	IP_MASTER_STACK_SIZE 0xA000
 	LOW_WORK_RAM_SECTIONS ${_logic_low} ${_picture_low} ${_play_cold}

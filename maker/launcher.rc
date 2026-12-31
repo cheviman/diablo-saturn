@@ -1,0 +1,25 @@
+// The disc maker's program: what Windows says of it.
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+	BLOCK "StringFileInfo"
+	BEGIN
+		BLOCK "040904B0"
+		BEGIN
+			VALUE "FileDescription", "Diablo Saturn: the disc maker"
+			VALUE "FileVersion", "1.0-shareware"
+			VALUE "ProductName", "Diablo Saturn"
+			VALUE "ProductVersion", "1.0-shareware"
+			VALUE "OriginalFilename", "Diablo Saturn.exe"
+		END
+	END
+	BLOCK "VarFileInfo"
+	BEGIN
+		VALUE "Translation", 0x409, 1200
+	END
+END
