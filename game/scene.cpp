@@ -130,6 +130,12 @@ const char HeroLooks[] = "nusdbamht";
 constexpr uint32_t HeroRoom = 298 * 2048;
 /* A drawing of the panels that takes longer is told of: a third of a frame. */
 constexpr uint32_t PanelsLong = 11000;
+/* The most that a level's tiles keep of the cartridge, over 100,000 seeds (409,600; tools/room.py), with room to spare: they are read
+ * before the monsters, and what they will keep isn't known before. */
+constexpr uint32_t TilesKeptMost = 0x65000;
+/* Low work RAM that stays free when a level takes more of it than the plan below: 106 KB are left after a level is loaded, of the 232
+ * there are before its tiles. */
+constexpr uint32_t LeftLeast = 0x28000;
 /* An art file's two tables (art.c). */
 constexpr uint32_t ArtTables = 2 * ART_CODES * sizeof(uint32_t);
 /* The cathedral's pieces that objects.cpp's doors put in the map when they open. */
@@ -683,8 +689,7 @@ void logic_kinds_ready(void)
 /* The loading's picture is read where the last monsters were, before what the levels are kept with. */
 static void CutShow(int cut)
 {
-	constexpr uint32_t Room = (287240 + 2047) & ~2047u;
-	uint8_t *const place = platform_room_end() - PLATFORM_SCRATCH - Room;
+	uint8_t *const place = platform_room_end() - PLATFORM_SCRATCH - PLATFORM_CUT_ROOM;
 	char name[16];
 
 	std::snprintf(name, sizeof(name), "CUT%d.BIN", cut);
@@ -696,6 +701,8 @@ static void CutShow(int cut)
 
 static void LevelLeave()
 {
+	/* The town's maps, if they are there, are under what is read next. */
+	platform_data_away_drop();
 	if (!Drawn)
 		return;
 	Drawn = false;
@@ -766,19 +773,36 @@ void logic_level_ready(void)
 	}
 
 	/* What is left of low work RAM, less what is asked for below and what the game may still ask for. */
+	uint32_t monsters = 0;	/* the bytes of their files */
 	for (unsigned kind = 0; kind < KindCount; kind++) {
 		bool shared = LevelMonsterTypes[kind].type == MT_GOLEM;
 		for (unsigned i = 0; i < kind; i++)
 			shared = shared || std::strcmp(LevelMonsterTypes[i].data().spritePath(), LevelMonsterTypes[kind].data().spritePath()) == 0;
-		folders += shared ? 0 : 1;
+		if (shared)
+			continue;
+		folders++;
+		char file[16];
+		cdfs_path_entry_t found;
+		FileName(file, LevelMonsterTypes[kind].data().spritePath());
+		monsters += cdfs_path_find(file, &found) == 0 ? (found.size + 2047) & ~2047u : 0;
 	}
 	const uint32_t left = platform_heap_left(),
 	    other = 0x18000 + KindCount * VIEW_LEVELS * VIEW_COLOURS + (folders + 5) * ArtTables + (town ? 0x20000 : 0x14000);
+	uint32_t blocksRoom = left > other ? left - other : 0;
+	/* A level whose monsters might not fit after its tiles sends that much more of the tiles to low work RAM, out of what the game had
+	 * spare: of 100,000 seeds, 3 of the second level needed it. */
+	const int32_t over = static_cast<int32_t>(Place - platform_data() + TilesKeptMost + monsters + 2047 - (platform_room_end() - platform_data()));
+	if (!town && over > 0 && left > LeftLeast)
+		blocksRoom = std::max(blocksRoom, std::min<uint32_t>(over + 4096, left - LeftLeast));
 	const view_map_t map = { &dPiece[0][0], &dLight[0][0], &dSpecial[0][0], &dTransVal[0][0], TransList.data(),
-		reinterpret_cast<const uint8_t *>(SOLData), static_cast<uint8_t>(TileProperties::Transparent), town, left > other ? left - other : 0,
+		reinterpret_cast<const uint8_t *>(SOLData), static_cast<uint8_t>(TileProperties::Transparent), town, blocksRoom,
 		DoorPieces, DoorPiecesEnd };
 	uint8_t *const tiles = const_cast<uint8_t *>(FileGet(town ? "TOWN.TIL" : "L1.TIL"));
-	FileCut(view_tiles_open(tiles, &map));
+	const uint32_t kept = view_tiles_open(tiles, &map);
+	FileCut(kept);
+	/* What tools/room.py works the same out from. */
+	platform_say("room: left %lu other %lu moved %lu at most, tiles %lu\n", static_cast<unsigned long>(left), static_cast<unsigned long>(other),
+	    static_cast<unsigned long>(blocksRoom), static_cast<unsigned long>(kept));
 
 	/* The colours and the panel are only copied from: the monsters go over them. */
 #ifdef LOGIC_PLAY

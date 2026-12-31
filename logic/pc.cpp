@@ -33,6 +33,10 @@ static uint32_t seed = 1, ticks;
 static std::chrono::steady_clock::time_point started;
 
 const uint8_t *platform_data() { return data.data(); }
+/* The data file as it was, for the town's maps: the block is trimmed as on the Saturn, so that the same is read the same way here. */
+static std::vector<uint8_t> whole;
+const uint8_t *platform_data_away(uint32_t offset, uint32_t) { return whole.data() + offset; }
+void platform_data_away_drop() { }
 const uint8_t *platform_tables() { return tables.empty() ? nullptr : tables.data(); }
 void platform_tables_done() { tables.clear(); }
 uint32_t platform_seed() { return seed; }
@@ -129,6 +133,8 @@ int main(int count, char **argv)
 {
 	signal(SIGSEGV, crashed);
 	data = file_get(argv[1]);
+	whole = data;
+	data.resize(logic_data_trim(data.data(), static_cast<uint32_t>(data.size())));
 	/* SPANISH=<SPANISH.BIN>: the game is in Spanish. */
 	if (const char *const name = getenv("SPANISH")) {
 		static const std::vector<uint8_t> texts = file_get(name);
