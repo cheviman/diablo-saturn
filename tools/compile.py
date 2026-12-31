@@ -15,7 +15,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOOLS = "D:/vs-cheviman/s3k-decomp/janus/bin/sh2eb-elf-"
+# The toolchain comes with Janus, whose folder tools/disc.sh takes the same way.
+TOOLS = os.path.join(os.environ.get("JANUS", os.path.join(HERE, "janus")), "bin", "sh2eb-elf-")
 SOURCE = os.path.join(HERE, "upstream/devilutionx/Source")
 FLAGS = ["-std=gnu++23", "-m2", "-mb", "-Os", "-ffunction-sections", "-fdata-sections", "-fno-rtti", "-fno-exceptions", "-fno-threadsafe-statics",
 	"-fno-asynchronous-unwind-tables", "-w", "-DUSE_SDL3", "-DNONET", "-DNOSOUND", "-DUNPACKED_MPQS", "-DUNPACKED_SAVES", "-DDISABLE_DEMOMODE",
