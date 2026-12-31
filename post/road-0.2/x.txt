@@ -1,9 +1,9 @@
 1/4 (video: diablo.mp4)
 Road to Janus 0.2: Diablo.
 
-Diablo turns 30, and this is my present: Tristram in high resolution, on a Sega Saturn. 30 fps in town, 29 to 30 in most fights, in our emulator.
+Diablo turns 30, and this is my present: the shareware, playable on a Sega Saturn, in high resolution. Out today, free.
 
-Stay a while and listen.
+30 fps in town, 29 to 30 in most fights, in our emulator. Stay a while and listen.
 
 #SegaSaturn #Diablo #Diablo30 #homebrew
 
@@ -22,9 +22,9 @@ And your hero, the quests and the whole dungeon fit in a 1.5 KB save.
 #SegaSaturn #gamedev
 
 4/4 (picture: 01)
-Still to come: a real Saturn, in January. No download yet. When it's out it will use the files of GOG's 1.09, so keep your copy at hand.
+Bring the shareware's spawn.mpq and our tool makes the disc. You'll need the 4 MB cartridge. Not tested on a real Saturn yet: that's January. The full game comes later, with GOG's 1.09.
 
-The full story:
+Download and full story:
 https://www.patreon.com/ChevimanPorts
 
 #SegaSaturn #Diablo #retrogaming

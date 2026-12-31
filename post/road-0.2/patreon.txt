@@ -4,7 +4,10 @@ Hi everyone! Stay a while and listen, because Diablo turns 30 and I couldn't let
 
 The save isn't the original's either. The Saturn has 32 KB of internal memory for all your games and a single level of Diablo would take most of it, so we keep your hero, the quests and the recipe of each level in about 1.5 KB. When you load you wake up in Tristram, and the dungeon is built again with the same rooms and its monsters back. If the memory is full or the save is damaged, a screen tells you before you start. And it speaks Spanish now! All the text, from the menus to the items, using DevilutionX's translation, with the voices in English. I'm open to adding more languages if the translation exists, so if you want yours, tell me in the comments.
 
-What you see here is the shareware's part, with the warrior, the town and the first two levels of the cathedral. When it comes out it will use the files of version 1.09, the one GOG sells, so you'll bring your own copy, and you'll need the 4 MB RAM cartridge. There's still work to do: a level takes between 20 and 30 seconds to load, and I want that a lot lower, and it hasn't run on a real Saturn yet, that's for January. The whole picture goes through Janus now, and what Diablo needed and Janus didn't have was added to Janus, so it comes with 0.2 for everybody. Janus is free and open source: https://github.com/cheviman/saturn-fullset
+And you can play it today. This is 1.0-shareware: the warrior, the town with its shops and the first two levels of the cathedral. Blizzard's files don't come with it, so you bring the shareware's spawn.mpq, which is free, and a small Windows tool makes the disc on your PC. You'll need the 4 MB RAM cartridge. Two things you should know: it hasn't run on a real Saturn yet, I don't have mine at hand until January, so if you try it on yours tell me how it went; and a level takes between 20 and 30 seconds to load, which I want a lot lower. The full game comes later, with the files of version 1.09, the one GOG sells, so keep your copy at hand. Everything goes through Janus now, and what Diablo needed and Janus didn't have was added to Janus, so it comes with 0.2 for everybody.
+
+Download: https://github.com/cheviman/diablo-saturn/releases/tag/v1.0-shareware
+Janus, free and open source: https://github.com/cheviman/saturn-fullset
 
 Thank you for your support!
 Sebas, ChevimanPorts
