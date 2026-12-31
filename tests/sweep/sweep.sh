@@ -4,6 +4,8 @@
 #                   sh tests/sweep/sweep.sh fit [seeds] [first]
 #               makes the town and both levels of each seed (tests/sweep/fit.cpp) and tools/room.py says what the cartridge takes and
 #               which don't fit; 200 seeds by itself, 5,000 for a long run.
+#               With FIT_USE=1 every door, barrel, chest and the rest is used too, the level left and come back to, and a piece the tiles
+#               weren't kept for is a failure.
 #                   sh tests/sweep/sweep.sh play [seeds] [first]
 #               plays each seed with tests/sweep/monkey.cpp (both levels, the stairs, deaths, the windows, and a game saved and taken
 #               up again), with the address and the undefined behaviour sanitizers; 16 seeds by itself, a few hundred for a long run.
@@ -56,6 +58,10 @@ fit)
 	echo "$seeds seeds made in $(($(date +%s) - started)) s"
 	bad=0
 	if grep -h "^fail\|^app_fatal" "$out"/fit-*.txt; then bad=1; fi
+	if [ -n "$FIT_USE" ]; then
+		echo "pieces shown that weren't kept: $(cat "$out"/fit-*.txt | grep -c "^grew"); levels that would without the doors closed: $(cat "$out"/fit-*.txt | grep -c "^control")"
+		if grep -h -m5 "^grew" "$out"/fit-*.txt; then bad=1; fi
+	fi
 	python3 tools/room.py "$out"/fit-*.txt || bad=1
 	exit $bad
 	;;
