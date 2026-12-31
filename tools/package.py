@@ -178,6 +178,7 @@ def main():
 	parser.add_argument("--version", default="dev")
 	parser.add_argument("--mpq", default=os.path.join(ROOT, "data", "spawn.mpq"))
 	parser.add_argument("--kit", default=os.path.join(ROOT, "build-kit", "play.kit"))
+	parser.add_argument("--credits", default=os.path.join(ROOT, "CREDITS.md"))
 	parser.add_argument("--licences", default=os.path.join(ROOT, "out", "licences"))
 	args = parser.parse_args()
 	if sys.platform != "win32" or sys.version_info[:2] != (3, 14) or sys._is_gil_enabled():
@@ -203,6 +204,8 @@ def main():
 	    ("Janus-libyaul", (args.licences, "Janus-libyaul.txt")), ("picolibc", (args.licences, "COPYING.picolibc")),
 	    ("Python, Tcl and Tk", (sys.base_prefix, "LICENSE.txt")), ("Pillow", (pillow,))):
 		files["licenses/%s.txt" % name] = read(*path)
+	# It says that DevilutionX is modified, which its licence asks for, and LICENSE.md names it.
+	files["licenses/CREDITS.md"] = read(args.credits)
 	paths_check(files)
 	data_check(files, data_all(args.mpq, args.kit))
 	path = os.path.join(ROOT, "out", "%s-%s-win64.zip" % (NAME, args.version))
