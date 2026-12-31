@@ -231,7 +231,8 @@ class Maker:
 				self.code = 0
 				self.tell(say["made"].format(self.made), say["next"] + "\n" + say["yours"], GOLD)
 				if sys.platform == "win32" and not self.args.go:
-					os.startfile(self.made)
+					# With the bar at the end it can only be the folder, never a program of that name beside it.
+					os.startfile(os.path.join(self.made, ""))
 			else:
 				self.code = CODE_TOLD
 				self.bar.configure(value=0)
