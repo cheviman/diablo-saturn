@@ -24,7 +24,7 @@ Make the disc
   2. Open "Diablo Saturn.exe". If Windows says that it protected your PC:
      More info, Run anyway.
   3. Drop spawn.mpq on the window, or choose it.
-  4. Press "Make the disc". It takes less than a minute on most computers.
+  4. Press "Make the disc". It takes a minute or two at most on most computers.
   5. The folder Diablo opens. Open Diablo.cue in the emulator, with the 4 MB
      RAM cartridge on; or, with a SAROO, copy the whole folder Diablo to
      SAROO/ISO on its card.
@@ -76,8 +76,8 @@ Hacer el disco
   2. Abre "Diablo Saturn.exe". Si Windows dice que protegió tu PC: Más
      información, Ejecutar de todas formas.
   3. Suelta spawn.mpq en la ventana, o elígelo.
-  4. Aprieta "Hacer el disco". Tarda menos de un minuto en la mayoría de las
-     computadoras.
+  4. Aprieta "Hacer el disco". Tarda un minuto o dos como mucho en la mayoría de
+     las computadoras.
   5. Se abre la carpeta Diablo. Abre Diablo.cue en el emulador, con el
      cartucho RAM de 4 MB puesto; o, con un SAROO, copia la carpeta Diablo
      entera a SAROO/ISO en su tarjeta.
