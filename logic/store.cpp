@@ -132,6 +132,8 @@ const uint8_t *StoreRead(const char *name, size_t *size)
 	return start;
 }
 
+size_t StoreUsed() { return EntryCount == 0 ? 0 : Entries[EntryCount - 1].place + Entries[EntryCount - 1].packed; }
+
 bool StoreHas(const char *name) { return Find(name) != nullptr; }
 
 void StoreRename(const char *from, const char *to)
