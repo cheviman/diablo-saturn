@@ -17,3 +17,6 @@ __pycache__/
 post/**/captures/
 # The posts' videos too.
 post/**/*.mp4
+# The posts are drafts of the author's; the release's own text stays.
+post/*
+!post/release-1.0/
