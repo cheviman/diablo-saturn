@@ -1,7 +1,8 @@
 # Credits
 
 This is a free fan project. It is not affiliated with nor endorsed by Blizzard Entertainment or SEGA. Diablo is a trademark of Blizzard
-Entertainment, Inc.; Diablo, its art, sounds, music and texts are Blizzard's and are not in this repository. Sega Saturn is SEGA's.
+Entertainment, Inc.; Diablo, its art, sounds, music and texts are Blizzard's. The game's files are not in this repository; its art is seen only in
+the README's screenshots (`docs/pictures/`). Sega Saturn is SEGA's.
 
 ## Modified software
 

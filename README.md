@@ -1,25 +1,53 @@
-# diablo-saturn
+# Diablo, on a Sega Saturn
 
 [![Made with Janus](https://img.shields.io/badge/Sega_Saturn-made_with_Janus-2b4c9b)](https://github.com/cheviman/saturn-fullset)
 [![Tested on chevoz](https://img.shields.io/badge/tested_on-chevoz-e07a1f)](https://github.com/cheviman/saturn-chevoz)
 
-The shareware part of Diablo on the Sega Saturn: the game logic of [DevilutionX](https://github.com/diasurgical/devilutionx) on
-[Janus](https://github.com/cheviman/saturn-fullset), our open SDK, at 640 x 448 with a HUD made for the pad. It is a free fan project,
-not affiliated with nor endorsed by Blizzard Entertainment or SEGA. **Blizzard's data is not here**: you bring your own `spawn.mpq`,
-and a tool for Windows makes the disc with it.
+<p align="center"><img src="docs/pictures/title.jpg" width="720" alt="The title screen: Diablo in flames, New Game and Options"></p>
 
-## Version 1.0-shareware
+Stay a while and listen. Diablo came out thirty years ago and the Saturn never got it, so here it is: Tristram, the red light coming out of the
+cathedral's door, and the first two levels under it. It's the shareware, it's free, and you play it with the pad from the couch.
 
-In it:
+It runs in the Saturn's high resolution, 640 x 448, with the original art at its real size. Underneath is the game logic of
+[DevilutionX](https://github.com/diasurgical/devilutionx), and everything on the Saturn's side goes through
+[Janus](https://github.com/cheviman/saturn-fullset), our open SDK.
 
-- Tristram, with its people and shops, and levels 1 and 2 of the cathedral.
-- The warrior.
-- Inventory, character, spells, quests and map, all from the pad, with your choice of what each button does.
-- Music and sound effects.
-- Saving in the console's internal memory: about 1.5 KB.
-- English and Spanish. The voices are in English.
+<table>
+<tr>
+<td width="50%"><img src="docs/pictures/cathedral.jpg" alt="The hero in front of the cathedral, its red light on the grass"></td>
+<td width="50%"><img src="docs/pictures/fight.jpg" alt="The hero surrounded by skeletons"></td>
+</tr>
+<tr>
+<td>You know you shouldn't go in.</td>
+<td>Told you.</td>
+</tr>
+</table>
 
-Not in it: the rest of the game. A later version will use the files of Diablo 1.09, the one GOG sells.
+**Blizzard's files are not included.** You bring the shareware's `spawn.mpq`, which is free to download, and a small Windows tool makes the disc
+with it. [Here is how](#play-it).
+
+## What's in 1.0-shareware
+
+The warrior, the town with its people and shops, and levels 1 and 2 of the cathedral, with music, sound and your game saved in the console's
+memory. The whole save takes about 1.5 KB.
+
+The PC's HUD was made for a mouse and the Saturn has a pad, so we made another one. The orbs stay, with the statues holding them. Inventory,
+character, spells, quests and map are one button away from each other, and you choose what each button does on a drawing of the controller.
+
+It also speaks Spanish: all the text, with the voices in English.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/pictures/inventory.jpg" alt="The inventory in Spanish, with its five sections above"></td>
+<td width="50%"><img src="docs/pictures/controls.jpg" alt="The buttons' screen in Spanish, with the Saturn's pad"></td>
+</tr>
+<tr>
+<td>A sword, a shield, a club and two potions. Good luck.</td>
+<td>Don't like where a button is? Move it.</td>
+</tr>
+</table>
+
+The rest of the game isn't here yet. It comes later, with the files of Diablo 1.09, the one GOG sells, so keep your copy at hand.
 
 ## What you need
 
@@ -37,6 +65,10 @@ Not in it: the rest of the game. A later version will use the files of Diablo 1.
 5. Open `Diablo.cue` in an emulator with the 4 MB RAM cartridge on, or copy the whole folder `Diablo` to `SAROO/ISO`.
 
 The disc has Blizzard's data in it: it is yours alone, don't share it.
+
+Then spend your hundred gold coins at Griswold's, and go down.
+
+<p align="center"><img src="docs/pictures/level-2.jpg" width="720" alt="Level 2 of the cathedral, a fight inside a room of arches"></p>
 
 ## The pad
 
@@ -59,10 +91,10 @@ These are the buttons as they come. OPTIONS changes all but the directions and S
 
 ## What to expect
 
-The figures are from [chevoz](https://github.com/cheviman/saturn-chevoz), our emulator; [notes/measured.md](notes/measured.md) says how
+The honest part. The figures are from [chevoz](https://github.com/cheviman/saturn-chevoz), our emulator; [notes/measured.md](notes/measured.md) says how
 each was taken.
 
-- **It has not been run on a real console yet.**
+- **It has not been run on a real console yet.** If you try it on yours, [tell me how it went](https://github.com/cheviman/diablo-saturn/issues).
 - A level takes 20 to 30 seconds to load.
 - 29 to 30 pictures a second in town and in the fights measured, 27.6 in the most crowded one.
 - A level has at most 100 monsters, where the original allows 200.
@@ -86,4 +118,5 @@ This repository is under DevilutionX's [Sustainable Use License 1.0](LICENSE.md)
 kept. **DevilutionX's code has been modified** for the Saturn (`patches/`). Who made what is in [CREDITS.md](CREDITS.md), and the changes of each
 version in [CHANGELOG.md](CHANGELOG.md).
 
-Diablo is Blizzard Entertainment's. Sega Saturn is SEGA's.
+This is a free fan project, not affiliated with nor endorsed by Blizzard Entertainment or SEGA. Diablo, and the art in the pictures above, is
+Blizzard Entertainment's. Sega Saturn is SEGA's.
