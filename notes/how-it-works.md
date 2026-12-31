@@ -72,7 +72,10 @@ includes. `patches/logic-fast.patch` changes no result, only the way to it:
   goes to the nearest lit item or object within 8 steps that the hero sees, or to the monster in front; a scroll with a target becomes the ready
   spell. Gold is picked up and the belt filled by themselves, and the options turn both off. A Saturn mouse isn't read
   (https://github.com/cheviman/diablo-saturn/issues/5).
-- **Memory:** the tiles, objects and monster animations a level can't use are cut out as they load, so that level 1 fits in the 4 MB cartridge.
+- **Memory:** the tiles, objects and monster animations a level can't use are cut out as they load, so that every level fits in the 4 MB cartridge.
+  The town's maps (133 KB) are read from the disc again for the town, and a level whose monsters might not fit sends more of its tiles to low work
+  RAM. Before that some 4 % of the new games had a level that didn't fit and stopped at its loading. The doors are closed in the map while the tiles
+  are chosen: one found open on coming back had no closed picture.
 - **Loading** shows the original's pictures and bar (`tools/packcut.py`), in the VDP1's memory, with none of the work RAM.
 - **The music** goes on after a read of the disc: the hero's other weapon is another file, and the track plays again from where the read cut it.
 - **The seed** and a saved game's date are the console's clock, which Janus reads once `smpc_peripheral_init()` has run.

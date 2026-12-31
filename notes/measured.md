@@ -41,6 +41,8 @@ Limits of the game (`logic/play.cpp`): 100 monsters a level (`MonstersMost`), ag
 |---|---|---|
 | The logic over 6,000 ticks of a recorded game | the 60 sums the same after each change | level 1 as made gives the PC's sum |
 | Level 1 in the 4 MB cartridge | by arithmetic (`tools/room.py`) | loads |
+| Every dungeon in the 4 MB cartridge (`tests/sweep/sweep.sh fit`) | 100,000 seeds, none out; the fullest level 2 has 2,048 bytes free | seed a964d9b1, one that takes low work RAM: the same bytes and sums |
+| Games that play themselves with the sanitizers (`tests/sweep/sweep.sh play`) | 300 of 6,000 ticks, saved and taken up again, with no error | the one that found the door below, before and after |
 | HUD, inventory, character, spell book, shop, pause | looked at, 15 screens | by pad, looked at |
 | Wearing an item | by pad, looked at | by pad, looked at |
 | Town, cathedral, levels 1 and 2 and back, 1,500 ticks | 15 sums | the same 15 |
