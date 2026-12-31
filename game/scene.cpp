@@ -11,11 +11,13 @@
  *    //? Not drawn: petrified monsters' colours and the golem. Both come by spells that the shareware's two levels don't give.
  */
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 #include "control/control.hpp"
 #include "dead.h"
@@ -798,7 +800,28 @@ void logic_level_ready(void)
 		reinterpret_cast<const uint8_t *>(SOLData), static_cast<uint8_t>(TileProperties::Transparent), town, blocksRoom,
 		DoorPieces, DoorPiecesEnd };
 	uint8_t *const tiles = const_cast<uint8_t *>(FileGet(town ? "TOWN.TIL" : "L1.TIL"));
+	/* The tiles that are kept are those of the pieces in the map, and a level come back to, or taken up again, may have doors open: what
+	 * such a door shows closed isn't in the map then, and it wasn't drawn when it was closed (tests/sweep: pieces 44 and 45). The doors are
+	 * closed in the map while the tiles are chosen; what they show open is in DoorPieces. */
+	std::array<uint16_t *, 2 * MAXOBJECTS> changed;
+	std::array<uint16_t, 2 * MAXOBJECTS> was;
+	unsigned changes = 0;
+	for (int i = 0; !town && i < ActiveObjectCount; i++) {
+		const Object &door = Objects[ActiveObjects[i]];
+		if (door._otype != OBJ_L1LDOOR && door._otype != OBJ_L1RDOOR)
+			continue;
+		const Point beside = door.position + (door._otype == OBJ_L1LDOOR ? Direction::NorthEast : Direction::NorthWest);
+		for (const auto &[at, closed] : { std::pair { door.position, door._oVar1 }, std::pair { beside, door._oVar2 } }) {
+			changed[changes] = &dPiece[at.x][at.y];
+			was[changes++] = dPiece[at.x][at.y];
+			dPiece[at.x][at.y] = closed - 1;
+		}
+	}
 	const uint32_t kept = view_tiles_open(tiles, &map);
+	while (changes != 0) {
+		changes--;
+		*changed[changes] = was[changes];
+	}
 	FileCut(kept);
 	/* What tools/room.py works the same out from. */
 	platform_say("room: left %lu other %lu moved %lu at most, tiles %lu\n", static_cast<unsigned long>(left), static_cast<unsigned long>(other),
