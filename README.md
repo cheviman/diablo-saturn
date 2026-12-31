@@ -25,17 +25,16 @@ Not in it: the rest of the game. A later version will use the files of Diablo 1.
 
 - The **4 MB RAM cartridge**. With none, or with the 1 MB one, the game says so and does not start.
 - `spawn.mpq`, the data of the Diablo shareware.
-- A Windows computer to make the disc.
+- Windows 10 or 11, 64 bits, to make the disc. Nothing has to be installed.
 - Something that runs Saturn discs: an emulator with your own BIOS, or a console with an optical drive emulator or a burned CD.
 
 ## Play it
 
-1. Download `spawn.mpq`, which the DevilutionX project offers:
-   [spawn.mpq](https://github.com/diasurgical/devilutionx-assets/releases/latest/download/spawn.mpq).
-2. Download the Windows zip from the [releases](https://github.com/cheviman/diablo-saturn/releases), unzip it whole and start
-   `Diablo Saturn.exe`. If Windows says that it protected your PC: More info, Run anyway.
-3. Give it your `spawn.mpq` and make the disc.
-4. Open the `.cue` in an emulator with the 4 MB RAM cartridge turned on, or copy the disc's folder to your optical drive emulator.
+1. Get `spawn.mpq` from [the DevilutionX project's page](https://github.com/diasurgical/devilutionx-assets/releases/tag/v5).
+2. Download `diablo-saturn-1.0-shareware-win64.zip` from the [releases](https://github.com/cheviman/diablo-saturn/releases) and unzip it whole.
+3. Open `Diablo Saturn.exe`. If Windows says that it protected your PC: More info, Run anyway.
+4. Drop `spawn.mpq` on its window, or choose it, and press **Make the disc**. The folder `Diablo` opens at the end.
+5. Open `Diablo.cue` in an emulator with the 4 MB RAM cartridge on, or copy the whole folder `Diablo` to `SAROO/ISO`.
 
 The disc has Blizzard's data in it: it is yours alone, don't share it.
 

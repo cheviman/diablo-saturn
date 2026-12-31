@@ -32,7 +32,12 @@ DevilutionX, and its team does not support them.
 
 - The reading of the MPQ's "implode" compression (`tools/mpq.py`) is written again from the format as Mark Adler's `blast` (zlib, contrib)
   describes it.
+- The change of the sounds' sampling rate (`tools/mp3.py`) follows the filter of FFmpeg's libswresample, written again in Python. The MP3 decoder
+  there follows ISO/IEC 13818-3.
 - [Pillow](https://python-pillow.org/), used by the packers.
+
+The Windows package also carries [Python](https://www.python.org/) 3.14 with Tcl/Tk and the libraries that come with it (libffi, libtommath, zlib),
+and Pillow. Their licences are in its `licenses` folder, with Janus's, libyaul's, picolibc's and this project's.
 
 ## This port
 

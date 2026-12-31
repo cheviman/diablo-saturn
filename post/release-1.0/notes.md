@@ -7,12 +7,12 @@ for the pad, in English and Spanish. Built on DevilutionX's game logic (modified
 
 ## Make the disc
 
-1. Get [spawn.mpq](https://github.com/diasurgical/devilutionx-assets/releases/latest/download/spawn.mpq).
-2. Unzip the download below, whole, and start `Diablo Saturn.exe`.
-3. Give it your `spawn.mpq` and make the disc.
-4. Open the `.cue` in an emulator with the 4 MB RAM cartridge, or copy the folder to your optical drive emulator.
+1. Get `spawn.mpq` from [the DevilutionX project's page](https://github.com/diasurgical/devilutionx-assets/releases/tag/v5).
+2. Unzip the download below, whole, and open `Diablo Saturn.exe` (if Windows says it protected your PC: More info, Run anyway).
+3. Drop `spawn.mpq` on its window and press **Make the disc**.
+4. Open `Diablo.cue` in an emulator with the 4 MB RAM cartridge on, or copy the whole folder `Diablo` to `SAROO/ISO`.
 
-Don't share the disc you make: it has Blizzard's data.
+Windows 10 or 11, 64 bits; nothing to install. Don't share the disc you make: it has Blizzard's data.
 
 ## Not tested
 

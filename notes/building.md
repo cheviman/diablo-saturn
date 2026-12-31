@@ -32,7 +32,19 @@ others.
 
 Put `spawn.mpq` in `data/`.
 
-## The disc to play
+## The player's disc
+
+With Python 3.12 or later and Pillow 12.1 or later, and no ffmpeg or WSL:
+
+    python tools/make_disc.py <spawn.mpq> <folder>
+
+It leaves `<folder>/Diablo` with `Diablo.cue`. It needs two things built first: the kit (the program, with none of the game's data) and Janus's
+disc writer:
+
+    cmake -S maker -B build-maker -DSATDISC=<Janus>/share/janus/disc
+    cmake --build build-maker --config Release
+
+## The disc from the sources, and the kit
 
 In Git Bash, from the project's folder, in this order:
 
@@ -42,17 +54,25 @@ In Git Bash, from the project's folder, in this order:
     py -3.14t tools/make_fast.py
     py -3.14t tools/make_play.py && py -3.14t tools/make_ui.py
     py -3.14t -I tools/packart.py data/spawn upstream/devilutionx data/disc/art
-    LEVEL=0 sh logic/ui-pc.sh        # in WSL: packui.py takes a picture it makes
     py -3.14t tools/packlang.py      # says which texts have no Spanish
     py -3.14t -I tools/packtitle.py
     py -3.14t -I tools/packstill.py
     py -3.14t tools/packui.py
     py -3.14t -I tools/packsound.py data/spawn.mpq upstream/devilutionx data/disc/sound
     py -3.14t -I tools/packcut.py data/spawn data/disc
-    B=build-next sh tools/disc.sh play_disc -DPLAY_UI=ON -DLOGIC_HOT=-O2
+    B=build-kit sh tools/disc.sh play_disc -DPLAY_UI=ON -DLOGIC_HOT=-O2      # the disc to play
+    cmake --build build-kit --target play_kit                                # build-kit/play.kit
 
 `JOBS=<n>` compiles fewer files at once than 14. `tools/padart.py` is run again only when the CONTROLS page's pad changes: it draws it and writes
 `game/padart.h`.
+
+## The package
+
+    py -3.14t tools/package.py --version 1.0-shareware
+
+It takes the kit, `build-maker`, `data/spawn.mpq` and, in `out/licences/`, `COPYING.picolibc` (from Janus's `share/licenses/picolibc`), `Janus.txt`
+(saturn-fullset's `LICENSE`) and `Janus-libyaul.txt` (its `sdk/janus/LICENSE`). It makes a disc first and stops if a piece of `spawn.mpq`, or of what
+is made of it, is in any file of the package. It leaves `out/diablo-saturn-1.0-shareware-win64.zip`.
 
 ## The other discs
 
