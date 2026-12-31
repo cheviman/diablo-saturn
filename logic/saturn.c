@@ -123,6 +123,38 @@ platform_data(void)
 	return _data;
 }
 
+/* The town's maps out of the data file again, where nothing is while a town is made: under the loading's picture, over everything that
+ * a town's art takes until then. */
+static uint32_t _data_fad;
+static bool _away_in;
+
+const uint8_t *
+platform_data_away(uint32_t offset, uint32_t size)
+{
+	uint8_t * const to = platform_room_end() - PLATFORM_SCRATCH - PLATFORM_CUT_ROOM - PLATFORM_AWAY_ROOM;
+	const uint32_t first = offset & ~2047U, bytes = offset + size - first;
+
+	if (bytes > PLATFORM_AWAY_ROOM) {
+		printf("away: %lu bytes\n", (unsigned long)bytes);
+		platform_stop();
+	}
+	if (!_away_in) {
+		if (cd_block_sectors_read(_data_fad + (first / 2048), (void *)((uintptr_t)to | 0x20000000), bytes) != 0) {
+			printf("away: not read\n");
+			platform_stop();
+		}
+		cpu_cache_purge();
+		_away_in = true;
+	}
+	return to + (offset - first);
+}
+
+void
+platform_data_away_drop(void)
+{
+	_away_in = false;
+}
+
 uint8_t *
 platform_room(void)
 {
@@ -576,7 +608,9 @@ main(void)
 		printf("no 4 MB cartridge, or no " DATA_NAME "\n");
 		platform_stop();
 	}
-	_data_size = entry.size;
+	cpu_cache_purge();
+	_data_fad = entry.starting_fad;
+	_data_size = logic_data_trim((uint8_t *)(uintptr_t)_data, entry.size);
 #ifdef DIABLO_UI
 	_ui = platform_room();
 	if ((cdfs_path_find("UI.BIN", &entry) != 0) ||

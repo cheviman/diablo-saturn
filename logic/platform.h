@@ -15,6 +15,13 @@ extern "C" {
 #endif
 
 extern const uint8_t *platform_data(void);
+/* The town's maps are the block's largest part, 133 KB, and only the town's making reads them: logic/assets.cpp's logic_data_trim takes
+ * them out of the block, so that a dungeon has their room (tests/sweep: 3.8 % of the second level didn't fit without it). This gives
+ * `size` bytes of the data file as it was, from `offset`, until the level's art is read over them: platform_data_away_drop. */
+extern const uint8_t *platform_data_away(uint32_t offset, uint32_t size);
+extern void platform_data_away_drop(void);
+/* The data block with the town's maps out: its new size. Once, before anything is read from it. */
+extern uint32_t logic_data_trim(uint8_t *data, uint32_t size);
 /* The first sector's place after it, the cartridge's to the end: the Saturn only. */
 extern uint8_t *platform_room(void);
 extern void platform_say(const char *format, ...) __attribute__((format(printf, 1, 2)));
@@ -66,6 +73,10 @@ extern const uint8_t *platform_tables(void);
 extern void platform_tables_done(void);
 
 #define PLATFORM_SCRATCH	0x40000
+/* The loading's picture (CUT<n>.BIN) in whole sectors, right before the scratch (game/scene.cpp). */
+#define PLATFORM_CUT_ROOM	((287240 + 2047) & ~2047)
+/* The most that platform_data_away gives at once. */
+#define PLATFORM_AWAY_ROOM	0x22000
 /* The end of platform_room()'s place, and the bytes malloc still has: the Saturn only. */
 extern uint8_t *platform_room_end(void);
 extern uint32_t platform_heap_left(void);
