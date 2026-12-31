@@ -1,3 +1,6 @@
+> **Modified software.** This repository builds a modified version of DevilutionX, for the Sega Saturn: the changes are in `patches/`, and
+> [CREDITS.md](CREDITS.md) says more. The licence below is DevilutionX's, unchanged, and goes with every copy.
+
 # Sustainable Use License
 
 Version 1.0

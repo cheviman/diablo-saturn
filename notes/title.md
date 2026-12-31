@@ -32,12 +32,3 @@ user_init()'s.
 On the PC (26-12-2026): the composer's three pictures (out/title/); Janus's bcl_lz4.c over _load()'s layout in the cartridge, 17
 blocks, no failures; Janus's plane_banks_work_out(), both sets fed (bit map: 44FFFFFF in the four banks; no screen: every timing
 the CPU's); packing with 1 thread and with 16 gives the same bytes.
-
-//? Not run, in the emulator nor on a console: the machine stayed full for the 40 minutes waited. Unknown: the picture on the
-screen, the pad, how long it takes to load, how long a logo frame's copy takes (title.c prints both). The run that is left, after
-the build, from the project's folder (out/title/run[ab].json press DOWN at frame 1500 and, in b, START at 1600):
-
-	B=build-title DISC=title py -3.14t -u tools/crash.py 1580 title/a --input out/title/runa.json
-	B=build-title DISC=title py -3.14t -u tools/crash.py 1750 title/b --input out/title/runb.json
-
-a.png should show NEW GAME chosen; b.png a dark green screen, and b.sci `chosen: new game`.

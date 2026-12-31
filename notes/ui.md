@@ -26,7 +26,7 @@ The shop's selector stars don't spin. The death's words are ours ("Press START t
 
 ## Build
 
-    wsl -e sh -c "cd /mnt/d/vs-cheviman/diablo-saturn && sh logic/ui-pc.sh"     # ~/diablo-ui/ui_pc
+    wsl -e sh -c "sh logic/ui-pc.sh"     # from the project's folder; makes ~/diablo-ui/ui_pc
     py tools/make_ui.py                                                         # patched-play/, patches/ui.patch
     py -3.14t tools/packui.py                                                   # data/disc/UI.BIN (needs ui_pc built)
 
@@ -46,11 +46,10 @@ painted in the art. The character's words are written over its boxes as the wind
 ## Missing
 
 - The gold splitting box (`DrawGoldSplit`).
-- Nothing was built or run for the Saturn; no time there is measured.
 - The files read in place must never be freed: `FreeGameMem()` and the other `Free*` of the original must not run with the
   interface started.
 
-## Memory (PC build, x86-64, -O1; the SH-2's numbers are not measured)
+## Memory (PC build, x86-64, -O1, not the SH-2's)
 
 - UI.BIN: 352,192 bytes in memory for the whole game. `belt` 6,496, items 70,035, the four side
   backgrounds 97,952, icons 49,523, fonts and their colours about 41,000.
