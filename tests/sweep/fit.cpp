@@ -10,11 +10,14 @@
  *
  *    FIT_SEEDS=<first>:<count> (indices of the sweep's seeds, not the seeds themselves; 0:100 by itself).
  *    FIT_SEED=<hex> plays that one seed only.
+ *    FIT_USE=1 also uses everything on each level, comes back to it and uses the doors again: `grew` says a piece that wasn't kept.
  */
 #include <cstdio>
 #include <cstdlib>
 #include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <sys/wait.h>
 #include <unistd.h>
@@ -74,6 +77,91 @@ void LevelSay(uint32_t seed)
 	    static_cast<unsigned>(platform_heap()), StoreUsed());
 }
 
+constexpr int DoorFirst = 391, DoorEnd = 412;	/* game/scene.cpp: DoorPieces to DoorPiecesEnd */
+
+std::set<int> Pieces()
+{
+	std::set<int> pieces;
+	for (int x = 0; x < MAXDUNX; x++)
+		for (int y = 0; y < MAXDUNY; y++)
+			pieces.insert(dPiece[x][y]);
+	return pieces;
+}
+
+/* The pieces the disc keeps the tiles of when this level is loaded as it is: the map's with the doors closed (game/scene.cpp's
+ * logic_level_ready), or without that, for the control. */
+std::set<int> PiecesKept(bool closing)
+{
+	std::vector<std::pair<uint16_t *, uint16_t>> was;
+	for (int i = 0; closing && i < ActiveObjectCount; i++) {
+		const Object &door = Objects[ActiveObjects[i]];
+		if (door._otype != OBJ_L1LDOOR && door._otype != OBJ_L1RDOOR)
+			continue;
+		const Point beside = door.position + (door._otype == OBJ_L1LDOOR ? Direction::NorthEast : Direction::NorthWest);
+		for (const auto &[at, closed] : { std::pair { door.position, door._oVar1 }, std::pair { beside, door._oVar2 } }) {
+			was.emplace_back(&dPiece[at.x][at.y], dPiece[at.x][at.y]);
+			dPiece[at.x][at.y] = closed - 1;
+		}
+	}
+	const std::set<int> kept = Pieces();
+	for (size_t i = was.size(); i-- != 0;)
+		*was[i].first = was[i].second;
+	return kept;
+}
+
+/* Says what the map shows that wasn't kept. */
+void PiecesCheck(uint32_t seed, const char *when, const std::set<int> &kept)
+{
+	for (int one : Pieces())
+		if (kept.count(one) == 0 && (one < DoorFirst || one >= DoorEnd))
+			std::printf("grew %08x level %d %s piece %d\n", seed, currlevel, when, one);
+}
+
+/* Everything that can be done to the level's things: doors opened or closed, barrels and crosses broken, the rest operated. */
+void ThingsUse(bool doorsOnly)
+{
+	const std::vector<int> all(ActiveObjects, ActiveObjects + ActiveObjectCount);
+	for (int i : all) {
+		Object &object = Objects[i];
+		if (object.isDoor())
+			OperateObject(*MyPlayer, object);
+		else if (doorsOnly)
+			continue;
+		else if (object.IsBarrel() || object.IsCrux())
+			BreakObject(*MyPlayer, object);
+		else
+			OperateObject(*MyPlayer, object);
+	}
+}
+
+/* A level used, left, come back to and used again shows no piece that its tiles weren't kept for. The first time the tiles are the made
+ * level's; the next, those of the level as it was left, which have to be among the first's, so that tools/room.py's sum of the first
+ * holds. */
+void LevelUse(uint32_t seed)
+{
+	const std::set<int> made = PiecesKept(true);
+	ThingsUse(false);
+	PiecesCheck(seed, "used", made);
+	const int level = currlevel;
+	MyPlayer->setLevel(level - 1);
+	LevelEnter(WM_DIABPREVLVL);
+	MyPlayer->setLevel(level);
+	LevelEnter(WM_DIABNEXTLVL);
+	const std::set<int> kept = PiecesKept(true), without = PiecesKept(false);
+	for (int one : kept)
+		if (made.count(one) == 0 && (one < DoorFirst || one >= DoorEnd))
+			std::printf("grew %08x level %d kept-again piece %d\n", seed, currlevel, one);
+	PiecesCheck(seed, "come-back", kept);
+	ThingsUse(true);
+	PiecesCheck(seed, "doors-again", kept);
+	/* The control: what the same doing shows that the disc, without closing the doors, wouldn't have kept. */
+	int lost = 0;
+	for (int one : Pieces())
+		lost += without.count(one) == 0 && (one < DoorFirst || one >= DoorEnd) ? 1 : 0;
+	if (lost != 0)
+		std::printf("control %08x level %d: %d pieces\n", seed, currlevel, lost);
+}
+
 void SeedPlay(uint32_t seed)
 {
 	GameNew(seed, false);
@@ -84,6 +172,8 @@ void SeedPlay(uint32_t seed)
 		MyPlayer->setLevel(level);
 		LevelEnter(WM_DIABNEXTLVL);
 		LevelSay(seed);
+		if (std::getenv("FIT_USE") != nullptr)
+			LevelUse(seed);
 	}
 	/* And back up, so that the store holds all three. */
 	MyPlayer->setLevel(1);
