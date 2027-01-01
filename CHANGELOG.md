@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 1.0.1-shareware (01-01-2027)
 
 From RetroNimrods' testing on a real Saturn with a SAROO, the first time the game is known to run on a console:
 
@@ -11,6 +11,8 @@ From RetroNimrods' testing on a real Saturn with a SAROO, the first time the gam
 - The character and the inventory can be open together: Z in the character's window (#12).
 - The map can stay over the game while you walk and fight, as in the original: L + START (#11).
 - A button let go of while a window is open no longer counts as held.
+
+The saved game is the same. What is new has been seen in emulators, not yet on a console.
 
 ## 1.0-shareware (31-12-2026)
 
