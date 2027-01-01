@@ -37,6 +37,19 @@ Limits of the game (`logic/play.cpp`): 100 monsters a level (`MonstersMost`), ag
 | The map over the game, in the fight on level 2 | of some 2,090 frames, 12 took three fields with it and 4 without it; the rest took two, which is 30 a second |
 | The map's page, level 1 | 0.27 s to draw, so it moves in steps, and a sound effect can be cut by it |
 
+**A newer Janus (round n39, 01-01-2027) against the one in use (round n33)**, the fight on level 2 with the map on, some 2,090 frames, in chevoz:
+
+| | Round n33 | Round n39 |
+|---|---|---|
+| Frames of three fields | 12, and 16 with the start's code moved to low work RAM | 10 and 12 |
+| Level 2 loaded and made | 4.261 s | 4.261 s |
+| The logic's sums | the same | the same |
+| High work RAM | | 3.6 to 6 KB more |
+
+It isn't taken for its speed: where the code lies in memory changes the late frames as much as the version does. With it the game links only if the VDP2's start, the
+fades and the asserts' words go to low work RAM. Its two lists in the VDP1's memory (`draw_list_frames_set`) were tried too: the wait they
+save is 0.1 to 0.95 ms a frame, 10 frames were late against 12, and they take 6 KB from the characters' pictures. Left out.
+
 ## The checks of the played game
 
 | Checked | On the PC | In the emulator |
