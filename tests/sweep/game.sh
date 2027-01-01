@@ -4,8 +4,9 @@
 #               number's seed, saved when the town is come to and at each pause, and then that save taken up again for a quarter of the
 #               ticks. What was said stays in <folder>/<number>.txt; a game that failed is <number>.bad too, and one that ran out of time
 #               (TIMEOUT=<seconds> for each of its two runs, 600 by itself) <number>.slow.
-# Version:      0.1.0
+# Version:      0.1.1
 # Created:      31-12-2026
+# Modified:     01-01-2027 (0.1.1: HELPS_OFF)
 # Author:       Sebastian Toyos
 # By the number: it starts on the town or on one of the two levels, and every other one hunts (bot.cpp's HUNT): it stays on its level and
 # goes after the monsters.
@@ -16,6 +17,8 @@ ticks=$4
 # The seed by its number, far from its neighbours.
 seed=$(printf '%08x' $(((number * 2654435761 + 40503) & 4294967295)))
 echo "seed $seed" > "$folder/$number.in"
+# The helps that are off (logic/choices.h's bits): without HELPS_OFF, the recorded games' ones.
+[ -z "$HELPS_OFF" ] || echo "helps off $HELPS_OFF" >> "$folder/$number.in"
 save=$folder/$number.save
 text=$folder/$number.txt
 export MONKEY=$number

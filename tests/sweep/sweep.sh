@@ -10,7 +10,8 @@
 #               plays each seed with tests/sweep/monkey.cpp (both levels, the stairs, deaths, the windows, and a game saved and taken
 #               up again), with the address and the undefined behaviour sanitizers; 16 seeds by itself, a few hundred for a long run.
 #               JOBS=<n> runs so many at once (12 by itself), TICKS=<n> is how long each game of `play` lasts (6000, five minutes),
-#               TIMEOUT=<seconds> is what each game may take (600), and SANITIZE= (empty) plays without the sanitizers. One game is
+#               TIMEOUT=<seconds> is what each game may take (600), and SANITIZE= (empty) plays without the sanitizers, and HELPS_OFF=4 as a
+#               player's first game, with the attack a blow and the other helps on. One game is
 #               tests/sweep/game.sh. What each said stays in out/sweep/, and the programs in ~/diablo-fit and ~/diablo-monkey. Ends
 #               with 1 when something failed, 2 when a game only ran out of time.
 # Version:      0.1.0
