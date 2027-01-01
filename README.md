@@ -26,7 +26,7 @@ It runs in the Saturn's high resolution, 640 x 448, with the original art at its
 **Blizzard's files are not included.** You bring the shareware's `spawn.mpq`, which is free to download, and a small Windows tool makes the disc
 with it. [Here is how](#play-it).
 
-## What's in 1.0.1-shareware
+## What's in 1.0.2-shareware
 
 The warrior, the town with its people and shops, and levels 1 and 2 of the cathedral, with music, sound and your game saved in the console's
 memory. The whole save takes about 1.5 KB.
@@ -59,7 +59,7 @@ The rest of the game isn't here yet. It comes later, with the files of Diablo 1.
 ## Play it
 
 1. Get `spawn.mpq` from [the DevilutionX project's page](https://github.com/diasurgical/devilutionx-assets/releases/tag/v5).
-2. Download `diablo-saturn-1.0.1-shareware-win64.zip` from the [releases](https://github.com/cheviman/diablo-saturn/releases) and unzip it whole.
+2. Download `diablo-saturn-1.0.2-shareware-win64.zip` from the [releases](https://github.com/cheviman/diablo-saturn/releases) and unzip it whole.
 3. Open `Diablo Saturn.exe`. If Windows says that it protected your PC: More info, Run anyway.
 4. Drop `spawn.mpq` on its window, or choose it, and press **Make the disc**. The folder `Diablo` opens at the end.
 5. Open `Diablo.cue` in an emulator with the 4 MB RAM cartridge on, or copy the whole folder `Diablo` to `SAROO/ISO`.

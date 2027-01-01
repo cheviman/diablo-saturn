@@ -68,11 +68,11 @@ In Git Bash, from the project's folder, in this order:
 
 ## The package
 
-    py -3.14t tools/package.py --version 1.0.1-shareware
+    py -3.14t tools/package.py --version 1.0.2-shareware
 
 It takes the kit, `build-maker`, `data/spawn.mpq` and, in `out/licences/`, `COPYING.picolibc` (from Janus's `share/licenses/picolibc`), `Janus.txt`
 (saturn-fullset's `LICENSE`) and `Janus-libyaul.txt` (its `sdk/janus/LICENSE`). It makes a disc first and stops if a piece of `spawn.mpq`, or of what
-is made of it, is in any file of the package. It leaves `out/diablo-saturn-1.0.1-shareware-win64.zip`.
+is made of it, is in any file of the package. It leaves `out/diablo-saturn-1.0.2-shareware-win64.zip`.
 
 ## The other discs
 
