@@ -4,10 +4,11 @@
 	              --kit) and build-maker/bin/Release it writes out/diablo-saturn-<version>-win64.zip, with the Python that runs this, cut to
 	              what the disc maker uses. <folder> has the licences that aren't in this repository: COPYING.picolibc, Janus.txt and
 	              Janus-libyaul.txt.
-	              It makes a disc of spawn.mpq first, and stops if a piece of that file, of the files in it or of what was made of them is in
+	              It makes a disc of spawn.mpq first, with the package's own files and Python, and stops if a piece of that file, of the files in it or of what was made of them is in
 	              any file of the package.
-	Version:      0.1.0
+	Version:      0.2.0
 	Created:      31-12-2026
+	Updated:      01-01-2027 (0.2.0: the disc is made by the package itself, so that one that lacks a file isn't written)
 	Author:       Sebastian Toyos
 """
 import argparse
@@ -30,7 +31,7 @@ KIT = ["A.BIN", "ABS.TXT", "BIB.TXT", "CPY.TXT", "IP.BIN", "LWRAM.BIN", "SPANISH
 TOOLS = ["art.py", "folders.py", "make_disc.py", "maker_texts.py", "mp3.py", "mpq.py", "orbs.py", "packart.py", "packcut.py", "packlogic.py",
 	"packsound.py", "packstill.py", "packtitle.py", "packui.py", "padart.py", "spawn_names.txt"]
 # DevilutionX's files that the packers read, and no more.
-UPSTREAM = ["LICENSE.md", "Source/panels/spell_icons.cpp", "Source/panels/spell_icons.hpp", "Source/tables/itemdat.h",
+UPSTREAM = ["LICENSE.md", "Source/items.cpp", "Source/panels/spell_icons.cpp", "Source/panels/spell_icons.hpp", "Source/tables/itemdat.h",
 	*("assets/data/" + name for name in ("boxleftend.clx", "boxmiddle.clx", "boxrightend.clx", "charbg.clx", "inv/objcurs-widths.txt")),
 	*("assets/fonts/" + name for name in ("12-00.clx", "24-00.clx", "30-00.clx", "42-00.clx", "*.trn")), "assets/levels/towndata/*",
 	*("assets/txtdata/" + name for name in ("classes/warrior/sprites.tsv", "items/itemdat.tsv", "items/unique_itemdat.tsv",
@@ -114,12 +115,19 @@ def upstream_files():
 	return {name: read(base, name) for name in names}
 
 
-def data_all(archive_path, kit):
-	"""spawn.mpq, the files in it and what the disc maker makes of them."""
+def data_all(archive_path, files):
+	"""spawn.mpq, the files in it and what the package's disc maker makes of them."""
 	with tempfile.TemporaryDirectory() as folder:
-		work = os.path.join(folder, "work")
-		subprocess.run([sys.executable, os.path.join(ROOT, "tools", "make_disc.py"), archive_path, folder, "--kit", kit, "--work", work], check=True,
-			stdout=subprocess.DEVNULL)
+		work, package = os.path.join(folder, "work"), os.path.join(folder, "package")
+		for name, data in files.items():
+			path = os.path.join(package, name)
+			os.makedirs(os.path.dirname(path), exist_ok=True)
+			with open(path, "wb") as file:
+				file.write(data)
+		made = subprocess.run([os.path.join(package, "program/python/python3.14t.exe"), os.path.join(package, "program/tools/make_disc.py"),
+			os.path.abspath(archive_path), folder, "--work", work], capture_output=True, text=True)
+		if made.returncode != 0:
+			sys.exit("the package can't make a disc: " + (made.stdout + made.stderr)[-500:])
 		archive = mpq.Archive(archive_path)
 		names = {name.lower() for name in mpq.candidate_names(os.path.join(ROOT, "upstream", "devilutionx"))}
 		# The shareware's sounds are MP3 files; the monsters' have an action's letter and a number.
@@ -207,7 +215,7 @@ def main():
 	# It says that DevilutionX is modified, which its licence asks for, and LICENSE.md names it.
 	files["licenses/CREDITS.md"] = read(args.credits)
 	paths_check(files)
-	data_check(files, data_all(args.mpq, args.kit))
+	data_check(files, data_all(args.mpq, files))
 	path = os.path.join(ROOT, "out", "%s-%s-win64.zip" % (NAME, args.version))
 	os.makedirs(os.path.dirname(path), exist_ok=True)
 	with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as package:

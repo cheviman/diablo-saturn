@@ -1,5 +1,5 @@
-DIABLO ON THE SEGA SATURN, 1.0-shareware
-========================================
+DIABLO ON THE SEGA SATURN, 1.0.1-shareware
+==========================================
 
 (En español más abajo.)
 
@@ -8,7 +8,8 @@ free fan project, not affiliated with nor endorsed by Blizzard Entertainment
 or SEGA. Blizzard's data is NOT in this package: you bring your spawn.mpq,
 and this program makes the disc with it on your computer.
 
-IT HAS NOT BEEN RUN ON A REAL CONSOLE YET: only in emulators.
+Version 1.0 was played on a real console with a SAROO. What is new in this one
+has been tried only in emulators.
 
 You need
   - spawn.mpq, the data of Diablo's shareware (25,448,219 bytes). The program
@@ -33,15 +34,18 @@ The disc has Blizzard's data in it: it is yours alone, don't share it.
 
 The pad (OPTIONS changes all but the directions and START)
   Directions         walk; move in the windows
-  A                  hit, talk, use what is in front; in a shop, take the line
-  B                  open doors and chests, pick up; in a shop, go back
+  A                  hit, talk, use what is in front; in a shop, take the line.
+                     With a direction, hit the one that is that way
+  B                  open doors and chests, pick up, talk; in a shop, go back
   C                  cast the chosen spell
   X / Y              drink a life / mana potion from the belt
   Z                  inventory
   R                  swap the ready spell with the one before
   L, held            hit without taking a step
   L+R, L+Z, L+C      spell book, quests, spell to use
+  L+START            the map over the game, on and off
   L / R in a window  previous / next section
+  Z in the character the inventory beside it
   B in a window      close it
   START              pause; after dying, back to town
 
@@ -50,8 +54,8 @@ of DevilutionX; its team doesn't support it.
 Project: https://github.com/cheviman/diablo-saturn
 
 
-DIABLO EN LA SEGA SATURN, 1.0-shareware
-=======================================
+DIABLO EN LA SEGA SATURN, 1.0.1-shareware
+=========================================
 
 El shareware de Diablo en la Sega Saturn: la lógica de DevilutionX sobre
 Janus. Es un proyecto gratuito de fans, sin relación con Blizzard
@@ -59,7 +63,8 @@ Entertainment ni con SEGA, y sin su aval. Los datos de Blizzard NO están en
 este paquete: tú pones tu spawn.mpq y este programa hace el disco con él en tu
 computadora.
 
-TODAVÍA NO SE PROBÓ EN UNA CONSOLA REAL: solo en emuladores.
+La versión 1.0 se jugó en una consola real con un SAROO. Lo nuevo de esta se
+probó solo en emuladores.
 
 Necesitas
   - spawn.mpq, los datos del shareware de Diablo (25.448.219 bytes). El
@@ -86,15 +91,19 @@ El disco lleva los datos de Blizzard: es solo tuyo, no lo compartas.
 
 El pad (OPTIONS cambia todo menos las direcciones y START)
   Direcciones         caminar; moverse en las ventanas
-  A                   pegar, hablar, usar lo de adelante; en una tienda, elegir
-  B                   abrir puertas y cofres, levantar; en una tienda, volver
+  A                   pegar, hablar, usar lo de adelante; en una tienda, elegir.
+                      Con una dirección, pegarle al que está para ese lado
+  B                   abrir puertas y cofres, levantar, hablar; en una tienda,
+                      volver
   C                   lanzar el hechizo elegido
   X / Y               tomar una poción de vida / de maná del cinturón
   Z                   inventario
   R                   cambiar el hechizo listo por el anterior
   L, apretado         pegar sin dar un paso
   L+R, L+Z, L+C       libro de hechizos, misiones, hechizo a usar
+  L+START             el mapa sobre el juego, ponerlo y sacarlo
   L / R en ventanas   sección anterior / siguiente
+  Z en el personaje   el inventario al lado
   B en una ventana    cerrarla
   START               pausa; después de morir, volver al pueblo
 
