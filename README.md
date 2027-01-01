@@ -77,8 +77,8 @@ These are the buttons as they come. OPTIONS changes all but the directions and S
 | Pad | What it does |
 |---|---|
 | Directions | walk; move in the windows |
-| A | hit, talk, use what is in front; in a shop, take the line |
-| B | open doors and chests, pick up; in a shop, go back |
+| A | hit, talk, use what is in front; in a shop, take the line. With a direction, hit the one that is that way |
+| B | open doors and chests, pick up, talk; in a shop, go back |
 | C | cast the chosen spell |
 | X / Y | drink a life / mana potion from the belt |
 | Z | inventory |
@@ -86,6 +86,7 @@ These are the buttons as they come. OPTIONS changes all but the directions and S
 | L, held | hit without taking a step |
 | L + R, L + Z, L + C | spell book, quests, spell to use |
 | L / R, with a window open | previous / next section: inventory, character, spells, quests, map |
+| Z, in the character's window | the inventory beside it, both at once |
 | B, or Z in the inventory | close the window |
 | START | pause; after dying, back to town |
 
@@ -94,7 +95,8 @@ These are the buttons as they come. OPTIONS changes all but the directions and S
 The honest part. The figures are from [chevoz](https://github.com/cheviman/saturn-chevoz), our emulator; [notes/measured.md](notes/measured.md) says how
 each was taken.
 
-- **It has not been run on a real console yet.** If you try it on yours, [tell me how it went](https://github.com/cheviman/diablo-saturn/issues).
+- **It runs on a real Saturn with a SAROO**, as RetroNimrods found out on the day after the release. A Fenrir with the RAM cartridge hasn't been
+  tried yet: if you do, [tell me how it went](https://github.com/cheviman/diablo-saturn/issues).
 - A level takes 20 to 30 seconds to load.
 - 29 to 30 pictures a second in town and in the fights measured, 27.6 in the most crowded one.
 - A level has at most 100 monsters, where the original allows 200.

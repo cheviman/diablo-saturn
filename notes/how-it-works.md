@@ -68,6 +68,10 @@ includes. `patches/logic-fast.patch` changes no result, only the way to it:
   whatever was chosen.
 - **Language** (`logic/language.cpp`): the console's own setting the first time, then the one chosen in the options. The Spanish is DevilutionX's
   and this port's own words, packed by `tools/packlang.py` in a file of 68 KB that stays in low work RAM, the speeches compressed.
+- **Whom the pad points at** (`logic/fast/melee_target.inc`): the monsters within 45 degrees of the direction that is pressed, up to six steps
+  away, go before a nearer one; with no direction it is the way the hero faces, and then only if nobody is beside him. While the button is held
+  the step that the direction asks for isn't taken if the target is that way: sent every tick, it took the place of the blow. In town it is the
+  people up to five steps away (`towners_near.inc`), the cows last.
 - **What asked for a mouse** goes by the pad: in the spell book the cross moves a frame from spell to spell and A makes that one ready; telekinesis
   goes to the nearest lit item or object within 8 steps that the hero sees, or to the monster in front; a scroll with a target becomes the ready
   spell. Gold is picked up and the belt filled by themselves, and the options turn both off. A Saturn mouse isn't read

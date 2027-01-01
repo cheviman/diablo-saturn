@@ -259,6 +259,11 @@ def item_pictures():
 	names = {row[column] for i, row in enumerate(base) if not 62 <= i <= 70 and int(row["minMonsterLevel"] or 0) <= 16}
 	names |= {row["cursorGraphic"] for row in table("unique_itemdat.tsv") if row["cursorGraphic"] and int(row["minLevel"]) <= 6}
 	# CURSOR_FIRSTITEM is 12, and a cursor id is its frame and one.
+	# The table has every book blue: the game gives each its spell's colour (GetBookSpell). Gold is small, medium or large by how much it is.
+	code = read(folders.upstream("Source/items.cpp")).decode()
+	names |= set(re.findall(r"ICURS_(BOOK_\w+|GOLD\w*)", code))
+	assert {"BOOK_RED", "BOOK_BLUE", "BOOK_GREY", "GOLD_SMALL", "GOLD_MEDIUM", "GOLD_LARGE"} <= names
+	assert names - {""} <= set(ids), names - set(ids)
 	wanted = set(range(1, 12)) | {12 + ids[n] for n in names if n in ids}
 	chunks = []
 	for cursor in range(len(frames) + 1):

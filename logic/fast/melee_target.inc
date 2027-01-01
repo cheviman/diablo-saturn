@@ -1,3 +1,84 @@
+/* Whom the pad points at: the direction that is pressed, or with none the one that the hero faces. The original took the nearest and looked at
+ * the direction only between those of the same steps, so that nobody could go for the archer behind a zombie
+ * (https://github.com/cheviman/diablo-saturn/issues/9). */
+struct TargetAim {
+	Direction direction;
+	bool pressed;
+};
+
+/* How far somebody that is pointed at is taken before a nearer one: what is on the screen. */
+constexpr int AimReach = 6;
+/* The eighths of a turn to each side that still are that way. */
+constexpr int AimSide = 1;
+
+TargetAim TargetAimGet()
+{
+	const AxisDirection way = GetMoveDirection();
+
+	if (way.x == AxisDirectionX_NONE && way.y == AxisDirectionY_NONE)
+		return { MyPlayer->_pdir, false };
+	return { FaceDir[static_cast<std::size_t>(way.x)][static_cast<std::size_t>(way.y)], true };
+}
+
+bool AimHas(const TargetAim &aim, Point at)
+{
+	const Point from = MyPlayer->position.future;
+	const int turn = std::abs(static_cast<int>(aim.direction) - static_cast<int>(GetDirection(from, at)));
+
+	return from != at && std::min(turn, 8 - turn) <= AimSide;
+}
+
+/* The best until now: the original's order, whom can be hit before whom can be talked to, then the fewest steps, then the smallest turn. */
+struct TargetBest {
+	int monster = -1;
+	int steps = 0;
+	int rotations = 0;
+	bool canTalk = false;
+
+	void consider(int other, int otherSteps, Point at)
+	{
+		const bool otherTalks = CanTalkToMonst(Monsters[other]);
+		const int otherRotations = GetRotaryDistance(at);
+		if (monster != -1) {
+			if (!canTalk && otherTalks)
+				return;
+			if (canTalk == otherTalks && (steps < otherSteps || (steps == otherSteps && rotations < otherRotations)))
+				return;
+		}
+		*this = { other, otherSteps, otherRotations, otherTalks };
+	}
+};
+
+/* One who is beside the hero, and hits, goes before one further away that is only looked at; not before one that is pointed at. */
+int TargetChoose(const TargetAim &aim, const TargetBest &near, const TargetBest &aimed, int beside)
+{
+	if (aimed.monster == -1 || (aimed.canTalk && !near.canTalk))
+		return near.monster;
+	return aim.pressed || near.steps > beside ? aimed.monster : aimed.steps <= beside ? aimed.monster : near.monster;
+}
+
+void FindRangedTarget()
+{
+	constexpr int Beside = 1;
+	const TargetAim aim = TargetAimGet();
+	TargetBest near, aimed;
+
+	for (size_t i = 0; i < ActiveMonsterCount; i++) {
+		const int mi = ActiveMonsters[i];
+		const Monster &monster = Monsters[mi];
+
+		if (!CanTargetMonster(monster))
+			continue;
+		const Point at = monster.position.future;
+		const int distance = GetDistanceRanged(at);
+		near.consider(mi, distance, at);
+		if (AimHas(aim, at))
+			aimed.consider(mi, distance, at);
+	}
+	if (near.monster != -1)
+		pcursmonst = TargetChoose(aim, near, aimed, Beside);
+}
+
 /* The original searches the whole map with a list that takes memory for each tile, up to 25 steps, each time it is asked. This looks no
  * further than the hero's light goes, in the same order, and not at all when no monster is that near. */
 constexpr int TargetReach = 12;
@@ -13,18 +94,24 @@ void FindMeleeTarget()
 
 	const Player &myPlayer = *MyPlayer;
 	const Point start = myPlayer.position.future;
+	const TargetAim aim = TargetAimGet();
 
-	bool any = false;
-	for (size_t i = 0; i < ActiveMonsterCount && !any; i++) {
+	/* The search ends at the nearest, and goes on past it only when there is somebody the way that is pointed at. */
+	bool any = false, anyAimed = false;
+	for (size_t i = 0; i < ActiveMonsterCount && !anyAimed; i++) {
 		const Monster &monster = Monsters[ActiveMonsters[i]];
-		any = start.WalkingDistance(monster.position.tile) <= TargetReach && CanTargetMonster(monster);
+		const Point at = monster.position.tile;
+		const int distance = start.WalkingDistance(at);
+		if (distance > TargetReach || (any && distance > AimReach) || !CanTargetMonster(monster))
+			continue;
+		any = true;
+		anyAimed = distance <= AimReach && AimHas(aim, at);
 	}
 	if (!any)
 		return;
 
+	TargetBest near, aimed;
 	int maxSteps = TargetReach;
-	int rotations = 4;
-	bool canTalk = false;
 	size_t first = 0, last = 0;
 
 	visited[TargetReach] = 1U << TargetReach;
@@ -50,19 +137,15 @@ void FindMeleeTarget()
 				visited[row] |= bit;
 				if (dMonster[to.x][to.y] != 0) {
 					const int mi = std::abs(dMonster[to.x][to.y]) - 1;
-					const Monster &monster = Monsters[mi];
-					if (CanTargetMonster(monster)) {
-						const bool newCanTalk = CanTalkToMonst(monster);
-						if (pcursmonst != -1 && !canTalk && newCanTalk)
-							continue;
-						const int newRotations = GetRotaryDistance(to);
-						if (pcursmonst != -1 && canTalk == newCanTalk && rotations < newRotations)
-							continue;
-						rotations = newRotations;
-						canTalk = newCanTalk;
-						pcursmonst = mi;
-						if (!canTalk)
-							maxSteps = node.steps; // Monsters found, cap search to current steps
+					if (CanTargetMonster(Monsters[mi])) {
+						near.consider(mi, node.steps, to);
+						if (node.steps < AimReach && AimHas(aim, to))
+							aimed.consider(mi, node.steps, to);
+						// Monsters found, cap search to current steps
+						if (aimed.monster != -1 && !aimed.canTalk)
+							maxSteps = std::min<int>(maxSteps, aimed.steps);
+						else if (near.monster != -1 && !near.canTalk)
+							maxSteps = std::min<int>(maxSteps, anyAimed && (aim.pressed || near.steps > 0) ? std::max(near.steps, AimReach - 1) : near.steps);
 					}
 				}
 				continue;
@@ -73,4 +156,6 @@ void FindMeleeTarget()
 			}
 		}
 	}
+	if (near.monster != -1)
+		pcursmonst = TargetChoose(aim, near, aimed, 0);
 }

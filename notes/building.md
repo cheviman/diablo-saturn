@@ -91,6 +91,7 @@ The ones on the PC, in WSL:
     sh tests/path_same.sh            # the faster path finder gives the original's paths
     sh tests/play/replay.sh          # the PC plays a disc's recorded pads and has to give its sums
     sh tests/play/actions.sh         # what a mouse did, by the pad
+    sh tests/play/talk.sh            # everybody in town can be talked to
 
 For the discs that say or play things by themselves:
 

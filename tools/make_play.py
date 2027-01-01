@@ -117,7 +117,7 @@ save = once(save, "\nnamespace devilution {\n", "\n#include \"platform.h\"\n#inc
 
 # The pad: which monster is near, in a window as wide as the light and with no list; and the buttons by what they are.
 pad = text_get(SOURCE + "controls/plrctrls.cpp")
-first = pad.index("void FindMeleeTarget()\n{")
+first = pad.index("void FindRangedTarget()\n{")
 last = pad.index("void CheckMonstersNearby()")
 pad = pad[:first] + text_get("logic/fast/melee_target.inc") + "\n" + pad[last:]
 pad = once(pad, """		const ControllerButtonCombo standGroundCombo = GetOptions().Padmapper.ButtonComboForAction("StandGround");
@@ -129,11 +129,62 @@ last = pad.index("}\n\nvoid Movement(Player &player)")
 pad = pad[:first] + "	// The map goes with the hero: the only stick is the one that walks.\n" + pad[last:]
 pad = once(pad, "\nnamespace devilution {\n", "\n#include \"pad.h\"\n\nnamespace devilution {\n")
 
+# Another way with the button held is another target, if there is somebody there; and the way that is pressed together with the button counts.
+pad = once(pad, "		InvalidateTargets();\n\n		if (pcursmonst == -1 && ObjectUnderCursor == nullptr", "		InvalidateTargets();\n		TargetTurn();\n\n		if (pcursmonst == -1 && ObjectUnderCursor == nullptr")
+pad = once(pad, "bool IsStandingGround()\n{\n", """/* The target that is held goes to whom the pad points at now; with nobody there it stays. */
+void TargetTurn()
+{
+	const TargetAim aim = TargetAimGet();
+	const int held = pcursmonst;
+
+	if (leveltype == DTYPE_TOWN || IsNoneOf(LastPlayerAction, PlayerActionType::AttackMonsterTarget, PlayerActionType::SpellMonsterTarget) || !aim.pressed || held == -1
+	    || AimHas(aim, Monsters[held].position.future))
+		return;
+	pcursmonst = -1;
+	FindActor();
+	if (pcursmonst == -1 || !AimHas(aim, Monsters[pcursmonst].position.future))
+		pcursmonst = held;
+}
+
+/* Who is pointed at is being gone for, with the button held. */
+bool TargetGoes()
+{
+	return leveltype != DTYPE_TOWN && ControllerActionHeld != GameActionType_NONE && pcursmonst != -1
+	    && IsAnyOf(LastPlayerAction, PlayerActionType::AttackMonsterTarget, PlayerActionType::SpellMonsterTarget)
+	    && AimHas(TargetAimGet(), Monsters[pcursmonst].position.future);
+}
+
+/* The target was looked for before this button, and maybe this direction, was pressed. */
+void TargetFresh()
+{
+	if (leveltype == DTYPE_TOWN || !TargetAimGet().pressed)
+		return;
+	pcursmonst = -1;
+	FindActor();
+}
+
+bool IsStandingGround()
+{
+""")
+
+# The step that the cross asks for took the place of the blow, every tick: with the cross held towards a monster the hero walked round it.
+pad = once(pad, "	if (PadMenuNavigatorActive || PadHotspellMenuActive || InGameMenu())\n		return;\n\n	if (GetLeftStickOrDPadGameUIHandler() == nullptr) {\n", "	if (PadMenuNavigatorActive || PadHotspellMenuActive || InGameMenu())\n		return;\n	if (TargetGoes())\n		return;\n\n	if (GetLeftStickOrDPadGameUIHandler() == nullptr) {\n")
+
+# The people: the original took them from two steps, the last of its list first. Here the hero goes up to who is pointed at, or to the nearest,
+# and the button that uses things talks too (https://github.com/cheviman/diablo-saturn/issues/10).
+first = pad.index("void CheckTownersNearby()\n{")
+last = pad.index("bool HasRangedSpell()\n{")
+pad = pad[:first] + pad[last:]
+towners_near = text_get("logic/fast/towners_near.inc") + "\n"
+pad = once(pad, "void CheckMonstersNearby()\n{\n", towners_near + "void CheckMonstersNearby()\n{\n")
+pad = once(pad, "	if (pcursitem != -1) {\n		NetSendCmdLocParam1(true, CMD_GOTOAGETITEM, cursPosition, pcursitem);\n	} else if (ObjectUnderCursor != nullptr) {\n		NetSendCmdLoc(MyPlayerId, true, CMD_OPOBJXY, cursPosition);\n",
+	"	if (pcursitem != -1) {\n		NetSendCmdLocParam1(true, CMD_GOTOAGETITEM, cursPosition, pcursitem);\n	} else if (leveltype == DTYPE_TOWN && pcursmonst != -1) {\n		Interact();\n	} else if (ObjectUnderCursor != nullptr) {\n		NetSendCmdLoc(MyPlayerId, true, CMD_OPOBJXY, cursPosition);\n")
+
 # What asked for a click (https://github.com/cheviman/diablo-saturn/issues/3). In the spell book, up and down go from a spell to another
 # and A makes it the ready one.
 pad = once(pad, "		if ((gbIsHellfire && SpellbookTab < 4) || (!gbIsHellfire && SpellbookTab < 3))\n			SpellbookTab++;\n	}\n",
 	"		if ((gbIsHellfire && SpellbookTab < 4) || (!gbIsHellfire && SpellbookTab < 3))\n			SpellbookTab++;\n	}\n	SpellBookLineMove(dir.y == AxisDirectionY_UP ? -1 : dir.y == AxisDirectionY_DOWN ? 1 : 0);\n")
-pad = once(pad, "			ReleaseChrBtns(false);\n		return;\n	}\n\n	Interact();\n", "			ReleaseChrBtns(false);\n		return;\n	}\n	if (SpellbookFlag) {\n		SpellBookTake();\n		return;\n	}\n\n	Interact();\n")
+pad = once(pad, "			ReleaseChrBtns(false);\n		return;\n	}\n\n	Interact();\n", "			ReleaseChrBtns(false);\n		return;\n	}\n	if (SpellbookFlag) {\n		SpellBookTake();\n		return;\n	}\n\n	TargetFresh();\n	Interact();\n")
 
 # Telekinesis gave the mouse a cursor and waited. Here it takes what is the nearest: an item or an object first, for a monster can be hit.
 pad = once(pad, "bool SpellHasActorTarget()\n{\n", """/* What telekinesis would be for, as if the mouse were on it; false, there is nothing. */

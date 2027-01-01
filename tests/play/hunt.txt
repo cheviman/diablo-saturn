@@ -1,5 +1,5 @@
 start 2
-seed 00000abc, heap 192574
+seed 00000abc, heap 262206
 pad 0 0002
 pad 51 0006
 pad 61 0010
@@ -9,7 +9,7 @@ pad 93 0008
 pad 94 0000
 pad 96 0020
 pad 98 0000
-sum 100 7e0bfddb level 2 at 65,55 life 4480; tick 11553 worst 29380
+sum 100 904372d6 level 2 at 67,55 life 4387; tick 11117 worst 24523
 pad 100 0020
 pad 102 0002
 pad 103 0004
@@ -20,7 +20,7 @@ pad 153 000a
 pad 158 0010
 pad 185 0006
 pad 192 0002
-sum 200 18126fce level 2 at 65,60 life 4480; tick 10816 worst 23476
+sum 200 2cebd46d level 2 at 67,58 life 4008; tick 10491 worst 22174
 pad 200 0009
 pad 208 000a
 pad 216 0009
@@ -32,7 +32,7 @@ pad 265 000a
 pad 273 0006
 pad 284 000a
 pad 292 0009
-sum 300 08941db9 level 2 at 65,60 life 4480; tick 15002 worst 31142
+sum 300 5af7572c level 2 at 67,58 life 2707; tick 11961 worst 21568
 pad 303 000a
 pad 311 0006
 pad 318 0010
@@ -47,14 +47,14 @@ pad 382 0000
 pad 384 0020
 pad 386 0000
 pad 387 0006
-sum 400 55e34812 level 2 at 65,58 life 4480; tick 11969 worst 27849
+sum 400 38f4e1fe level 2 at 67,60 life 1897; tick 11046 worst 20259
 pad 406 000a
 pad 414 0009
 pad 425 000a
 pad 427 0006
 pad 438 0010
-sum 500 d5cfa22f level 2 at 65,59 life 4338; tick 8004 worst 21815
-sum 600 3445554d level 2 at 65,59 life 4191; tick 6677 worst 20027
+sum 500 adb19ac3 level 2 at 67,60 life 1435; tick 8873 worst 19461
+sum 600 f301275a level 2 at 67,60 life 1210; tick 4972 worst 15771
 pad 641 0012
 pad 642 0002
 pad 644 0012
@@ -68,17 +68,17 @@ pad 676 0006
 pad 681 0010
 pad 684 000a
 pad 692 0010
-sum 700 6c3da777 level 2 at 65,60 life 4123; tick 9325 worst 21624
+sum 700 47e694ac level 2 at 67,61 life 1210; tick 8534 worst 20148
 pad 747 0004
 pad 748 0009
 pad 750 0006
 pad 758 0008
 pad 774 000a
 pad 793 0008
-sum 800 11e4d368 level 2 at 67,61 life 4027; tick 9244 worst 23402
+sum 800 3753c7f0 level 2 at 71,59 life 1210; tick 8527 worst 23187
 pad 813 0010
-sum 900 0b25419b level 2 at 68,60 life 3780; tick 7778 worst 19094
-sum 1000 7137027e level 2 at 68,60 life 2782; tick 7610 worst 17754
+sum 900 a25ffbe1 level 2 at 71,59 life 1210; tick 6003 worst 17173
+sum 1000 80cc572c level 2 at 71,59 life 1210; tick 4983 worst 5591
 pad 1008 0001
 pad 1022 000a
 pad 1034 0000
@@ -87,7 +87,7 @@ pad 1038 0000
 pad 1040 0020
 pad 1042 000a
 pad 1077 0002
-sum 1100 2882fa05 level 2 at 74,60 life 2370; tick 10718 worst 22469
+sum 1100 88e5e8e4 level 2 at 78,61 life 800; tick 11138 worst 24207
 pad 1123 0004
 pad 1125 0002
 pad 1130 0010
@@ -96,10 +96,10 @@ pad 1164 000a
 pad 1168 0080
 pad 1169 000a
 pad 1181 0010
-sum 1200 67ccf9a3 level 2 at 77,61 life 2836; tick 9342 worst 24739
+sum 1200 91fb9991 level 2 at 83,67 life 251; tick 10940 worst 25467
 pad 1296 0080
 pad 1298 0010
-sum 1300 b04f1776 level 2 at 77,61 life 1578; tick 7354 worst 22989
+sum 1300 bffc80fc level 2 at 83,67 life 0; tick 5002 worst 21181
 pad 1312 0080
 pad 1313 0010
 pad 1344 0080
@@ -113,7 +113,7 @@ pad 1386 0004
 pad 1388 0009
 pad 1392 0080
 pad 1394 0009
-sum 1400 d5f3968a level 2 at 77,61 life 0; tick 8749 worst 25670
+sum 1400 573f4f07 level 2 at 83,67 life 0; tick 4643 worst 5288
 pad 1408 0080
 pad 1410 0004
 pad 1412 0014
@@ -137,4 +137,4 @@ pad 1472 0080
 pad 1474 0000
 pad 1488 0080
 pad 1490 0000
-sum 1500 43e22780 level 0 at 75,68 life 64; tick 3040 worst 7411
+sum 1500 24989f82 level 0 at 75,68 life 3904; tick 2953 worst 7181

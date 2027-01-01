@@ -123,7 +123,7 @@ option(PLAY_ACTIONS "The played game is played by tests/play/actions.cpp (tests/
 option(PLAY_SOUND_SAY "The played game says each sound it asks for (tests/sound/game.py)" OFF)
 # Code that runs between levels, in a shop or at the start.
 # The HUD's plane is only copied from; the items are read a few at a time.
-set(_play_cold .bss.*play_log* .bss.*HudDots* .bss.*devilution5ItemsE* .bss.*PlayerItems*)
+set(_play_cold .bss.*play_log* .bss.*FindMeleeTarget* .bss.*HudDots* .bss.*devilution5ItemsE* .bss.*PlayerItems*)
 file(STRINGS logic/play-cold.txt _cold_names)
 foreach(_name ${_cold_names})
 	list(APPEND _play_cold .text.*${_name}*)

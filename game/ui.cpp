@@ -779,7 +779,7 @@ uint32_t Tabs = ~0u;
 /* The sections' line as it was last drawn: only what is another now is drawn again. */
 struct {
 	bool drawn, spanish;
-	int section;
+	uint32_t open;	/* bit i: section i is lit */
 	char ends[2];
 } Line;
 
@@ -994,18 +994,20 @@ const char *HintNow()
 		std::snprintf(hint, sizeof(hint), language_text("%c: take  %c: use  %c: close"), options_button(PLATFORM_PAD_A), last, options_button(PLATFORM_PAD_Z));
 		return hint;
 	}
+	if (CharFlag) {
+		if (MyPlayer->_pStatPts > 0)
+			std::snprintf(hint, sizeof(hint), language_text("%c: add  %c: inventory  %c: close"), options_button(PLATFORM_PAD_A), options_button(PLATFORM_PAD_Z), last);
+		else
+			std::snprintf(hint, sizeof(hint), language_text("%c: inventory  %c: close"), options_button(PLATFORM_PAD_Z), last);
+		return hint;
+	}
 	if (SpellbookFlag)
 		what = "%c: ready  %c: close";
-	else if (CharFlag)
-		what = MyPlayer->_pStatPts > 0 ? "%c: add a point  %c: close" : nullptr;
 	else if (QuestLogIsOpen)
 		what = "%c: read  %c: close";
 	else
 		return "";
-	if (what == nullptr)
-		std::snprintf(hint, sizeof(hint), language_text("%c: close"), last);
-	else
-		std::snprintf(hint, sizeof(hint), language_text(what), options_button(PLATFORM_PAD_A), last);
+	std::snprintf(hint, sizeof(hint), language_text(what), options_button(PLATFORM_PAD_A), last);
 	return hint;
 }
 
@@ -1388,11 +1390,17 @@ static int SectionShown()
 	return PauseListed() ? -1 : SectionNow();
 }
 
+/* The character can be open beside the inventory. */
+static bool SectionOpened(int section)
+{
+	return section == SectionNow() || (section == SectionCharacter && SectionNow() == SectionInventory && CharFlag);
+}
+
 /* What is open, by its section, in the language it is in; 0, nothing. */
 static uint32_t TabsNow()
 {
 	const int section = SectionShown();
-	return section < 0 ? 0 : 1u + static_cast<uint32_t>(section) + (language_spanish() ? 16u : 0u);
+	return section < 0 ? 0 : 1u + static_cast<uint32_t>(section) + (language_spanish() ? 16u : 0u) + (SectionOpened(SectionCharacter) ? 32u : 0u);
 }
 
 extern "C" bool ui_tabs_shown(void)
@@ -1432,16 +1440,17 @@ extern "C" void ui_tabs_draw(uint8_t *dots)
 	}
 	for (int i = 0; i < SectionCount; i++) {
 		const int x = Left + i * Pitch;
-		const bool open = i == section;
-		if (!all && open == (i == Line.section))
+		const bool open = SectionOpened(i);
+		if (!all && open == ((Line.open >> i & 1) != 0))
 			continue;
+		Line.open = (Line.open & ~(1u << i)) | (open ? 1u << i : 0u);
 		part(x, Pitch);
 		FillRect(out, x, 0, Width, UI_TABS_H, ui_black);
 		FillRect(out, x + 2, 2, Width - 4, UI_TABS_H - 4, open ? PAL16_YELLOW + 11 : ui_black);
 		UnsafeDrawBorder2px(out, { { x, 0 }, { Width, UI_TABS_H } }, PAL16_YELLOW + (open ? 2 : 12));
 		text(out, language_text(SectionNames[i]), x + 4, Width - 8, open ? UiFlags::ColorWhite : UiFlags::ColorGold);
 	}
-	Line = { true, language_spanish(), section, { ends[0], ends[1] } };
+	Line = { true, language_spanish(), Line.open, { ends[0], ends[1] } };
 }
 
 extern "C" uint32_t ui_draw(uint8_t *window, uint8_t *hud)

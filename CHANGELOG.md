@@ -1,5 +1,16 @@
 # Changelog
 
+## Not released yet
+
+From RetroNimrods' testing on a real Saturn with a SAROO, the first time the game is known to run on a console:
+
+- Red and grey spell books have their picture in the inventory (#8).
+- The attack goes to the monster in the direction you press, or the one the hero faces, and not always to the nearest. With A held, another
+  direction changes the target, and the hero hits it where it used to walk round it (#9).
+- The people in town can be talked to from five steps away, with A or with B; the hero walks up to them (#10).
+- The character and the inventory can be open together: Z in the character's window (#12).
+- A button let go of while a window is open no longer counts as held.
+
 ## 1.0-shareware (31-12-2026)
 
 The first release: the shareware part of Diablo on the Sega Saturn.

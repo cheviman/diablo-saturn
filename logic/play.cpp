@@ -292,6 +292,9 @@ bool WindowToggle()
 	if (section >= 0) {
 		if ((PadPressed & (PLATFORM_PAD_L | PLATFORM_PAD_R)) != 0)
 			SectionOpen(SectionBeside(section, (PadPressed & PLATFORM_PAD_L) != 0));
+		/* The character and the inventory are each a half of the window: what is put on is seen in the figures. */
+		else if ((PadPressed & PLATFORM_PAD_Z) != 0 && CharFlag)
+			PanelToggle(GameActionType_TOGGLE_INVENTORY);
 		else if ((PadPressed & PLATFORM_PAD_Z) != 0 && section != SectionInventory)
 			SectionOpen(SectionInventory);
 		/* In the inventory B uses what the hand is on. */
@@ -389,6 +392,15 @@ void PauseActions()
 /* InitPadmapActions (diablo.cpp), by the Saturn's buttons. */
 void Actions()
 {
+	/* The one that is let go of ends what it began, whichever is held by then and whatever is open. */
+	static constexpr uint32_t Buttons[] = { PLATFORM_PAD_A, PLATFORM_PAD_B, PLATFORM_PAD_C };
+	static constexpr GameActionType Types[] = { GameActionType_PRIMARY_ACTION, GameActionType_SECONDARY_ACTION, GameActionType_CAST_SPELL };
+	for (int i = 0; i < 3; i++) {
+		if ((PadReleased & Buttons[i]) != 0 && ControllerActionHeld == Types[i]) {
+			ControllerActionHeld = GameActionType_NONE;
+			LastPlayerAction = PlayerActionType::None;
+		}
+	}
 	if (MyPlayerIsDead) {
 		/* The original loads the last saved game. There is none yet: the hero wakes up in the town, as in a game of many. */
 		if ((PadPressed & PLATFORM_PAD_START) != 0)
@@ -424,15 +436,6 @@ void Actions()
 	if (WindowToggle())
 		return;
 
-	/* The one that is let go of ends what it began, whichever is held by then. */
-	static constexpr uint32_t Buttons[] = { PLATFORM_PAD_A, PLATFORM_PAD_B, PLATFORM_PAD_C };
-	static constexpr GameActionType Types[] = { GameActionType_PRIMARY_ACTION, GameActionType_SECONDARY_ACTION, GameActionType_CAST_SPELL };
-	for (int i = 0; i < 3; i++) {
-		if ((PadReleased & Buttons[i]) != 0 && ControllerActionHeld == Types[i]) {
-			ControllerActionHeld = GameActionType_NONE;
-			LastPlayerAction = PlayerActionType::None;
-		}
-	}
 	if ((PadPressed & PLATFORM_PAD_A) != 0)
 		ActionStart(GameActionType_PRIMARY_ACTION, PerformPrimaryAction);
 	else if ((PadPressed & PLATFORM_PAD_B) != 0)

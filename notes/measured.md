@@ -1,6 +1,7 @@
 # Measured
 
-Every figure here comes from an emulator (chevoz), from the PC or from arithmetic. **Nothing has been measured on a console.** The `.sci` and
+Every figure here comes from an emulator (chevoz), from the PC or from arithmetic. **Nothing has been measured on a console**, though 1.0-shareware
+runs on one (RetroNimrods, a Saturn with a SAROO, 01-01-2027). The `.sci` and
 `.txt` files of this folder are the runs' own text.
 
 ## The played game
@@ -51,7 +52,8 @@ Limits of the game (`logic/play.cpp`): 100 monsters a level (`MonstersMost`), ag
 | Title, saving, console off and on, CONTINUE | the save loads back the same | the hero of before, in town |
 | The start's notices: no cartridge, memory full, not formatted, damaged save | - | looked at; A goes on to the title, but without the cartridge it stays on the notice |
 | Options, in the title and in the pause | by pad, looked at | the same after the console off and on |
-| Spell book, telekinesis, gold, scrolls, sections and pause by the pad (`tests/play/actions.sh`, `drive-actions.sh`) | 33 checks | the same 33 |
+| Spell book, telekinesis, gold, scrolls, sections, whom the pad points at and pause by the pad (`tests/play/actions.sh`, `drive-actions.sh`) | 51 checks | the same, and the three books' pictures |
+| Talking to everybody in town, from every tile up to four steps away, with A and B, as the game begins and after the dungeon (`tests/play/talk.sh`) | 1,560 talks, and 152 from behind a wall or a fence | from five steps with B, and with A after the console was turned off and on (`drive-talk.sh`) |
 | Spanish | five recorded games, the same sums; every window and shop, a speech | title, notices, shop, windows and pause looked at |
 
 The shareware has no quests and nobody talks in it, so the speeches are seen on the PC alone. The disc also boots to the title in Mednafen

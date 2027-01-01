@@ -12,7 +12,9 @@
 #include <cstdlib>
 
 #include "automap.h"
+#include "controls/plrctrls.h"
 #include "control/control.hpp"
+#include "track.h"
 #include "cursor.h"
 #include "inv.h"
 #include "items.h"
@@ -28,6 +30,9 @@
 #include "spells.h"
 
 #include "pad.h"
+#ifdef DIABLO_UI
+#include "ui.h"
+#endif
 #include "platform.h"
 
 /* The disc has no output but the text in its memory. */
@@ -102,6 +107,27 @@ void ScrollPut()
 	Expect("there is a scroll of lightning", false);
 }
 
+/* The game gives a book the colour of its spell, and every colour has to have its picture. */
+void BooksPut()
+{
+	for (size_t i = 0; i < AllItemsList.size(); i++) {
+		if (AllItemsList[i].iMiscId != IMISC_BOOK)
+			continue;
+		for (const item_cursor_graphic colour : { ICURS_BOOK_RED, ICURS_BOOK_BLUE, ICURS_BOOK_GREY }) {
+			Item book;
+			InitializeItem(book, static_cast<_item_indexes>(i));
+			book._iCurs = colour;
+			book._iStatFlag = true;
+			Expect("a book fits", AutoPlaceItemInInventory(*MyPlayer, book));
+#ifdef DIABLO_UI
+			Expect("and has its picture", ui_item_sprite(CURSOR_FIRSTITEM + colour).width() > 1);
+#endif
+		}
+		return;
+	}
+	Expect("there are books", false);
+}
+
 int Gold() { return CalculateGold(*MyPlayer); }
 
 SpellID Ready() { return MyPlayer->_pRSpell; }
@@ -112,16 +138,96 @@ struct Step {
 	void (*after)();	/* when its ticks have gone */
 };
 
+void MonstersClear()
+{
+	ActiveMonsterCount = 0;
+	for (auto &column : dMonster)
+		for (auto &one : column)
+			one = 0;
+}
+
+/* The steps' buttons are written before the place is known: these two stand for the way with free tiles and for the other. */
+constexpr uint32_t AimAhead = 1u << 30, AimBack = 1u << 31, AimWalks = 1u << 29;
+Direction AimWay;
+Point AimFrom;
+uint32_t AimButtons[2];
+int AimNear = -1, AimFar = -1;
+
+/* The hero goes to the nearest place with three free tiles one way and two the other. */
+void AimFind()
+{
+	static constexpr struct {
+		uint32_t buttons;
+		Direction way;
+	} Ways[] = { { PLATFORM_PAD_UP, Direction::North }, { PLATFORM_PAD_RIGHT, Direction::East },
+		{ PLATFORM_PAD_UP | PLATFORM_PAD_RIGHT, Direction::NorthEast }, { PLATFORM_PAD_DOWN | PLATFORM_PAD_RIGHT, Direction::SouthEast } };
+	static constexpr uint32_t Others[] = { PLATFORM_PAD_DOWN, PLATFORM_PAD_LEFT, PLATFORM_PAD_DOWN | PLATFORM_PAD_LEFT, PLATFORM_PAD_UP | PLATFORM_PAD_LEFT };
+
+	MonstersClear();
+	for (int i = 0; i < 4; i++) {
+		const Point from = MyPlayer->position.tile;
+		bool free = true;
+		for (int step = -2; step <= 3; step++) {
+			const Point at = from + Displacement(Ways[i].way) * step;
+			free = free && (step == 0 || (PosOkPlayer(*MyPlayer, at)));
+		}
+		if (!free)
+			continue;
+		AimFrom = from;
+		AimWay = Ways[i].way;
+		AimButtons[0] = Ways[i].buttons;
+		AimButtons[1] = Others[i];
+		return;
+	}
+	Expect("there is a place to try the aim in", false);
+}
+
+/* Back to where it was found, standing. */
+void AimBegin()
+{
+	Player &me = *MyPlayer;
+
+	MonstersClear();
+	dPlayer[me.position.tile.x][me.position.tile.y] = 0;
+	me.position.tile = me.position.future = me.position.old = AimFrom;
+	me.walkpath[0] = WALK_NONE;
+	me.destAction = ACTION_NONE;
+	StartStand(me, AimWay);
+	me.occupyTile(AimFrom, false);
+}
+
+/* One that only waits, so many steps ahead; 0, none. */
+int AimMonster(int steps)
+{
+	if (steps == 0)
+		return -1;
+	const Point at = MyPlayer->position.tile + Displacement(AimWay) * steps;
+	Monster *const monster = AddMonster(at, Direction::South, 0, true);
+	if (monster == nullptr)
+		return -1;
+	monster->mode = MonsterMode::Delay;
+	monster->var2 = 1000;
+	monster->hitPoints = monster->maxHitPoints = Fixed26_6::fromInt(5000);
+	return static_cast<int>(monster->getId());
+}
+
+bool AimHurt(int monster) { return Monsters[monster].hitPoints < Monsters[monster].maxHitPoints; }
+
+void AimPut(int near, int far)
+{
+	MonstersClear();
+	pcursmonst = -1;
+	AimNear = AimMonster(near);
+	AimFar = AimMonster(far);
+}
+
 int Before, Mana;
 Point Was;
 constexpr uint32_t Book = PLATFORM_PAD_L | PLATFORM_PAD_R;
 
 const Step Steps[] = {
 	{ 4, 0, [] {
-		 ActiveMonsterCount = 0;
-		 for (auto &column : dMonster)
-			 for (auto &one : column)
-				 one = 0;
+		 MonstersClear();
 		 /* On in the disc and off on the PC, whose games are from before the helps. */
 		 GetOptions().Gameplay.autoGoldPickup.SetValue(false);
 		 FloorClear();
@@ -215,6 +321,47 @@ const Step Steps[] = {
 	{ 2, PLATFORM_PAD_B, nullptr, nullptr },
 	{ 3, 0, nullptr, [] { Expect("B closes the map and the game goes on", SectionNow() == -1 && PauseMode == 0); } },
 
+	/* The character and the inventory, each on its side, with the three books. */
+	{ 2, PLATFORM_PAD_Z, [] { BooksPut(); }, nullptr },
+	{ 3, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_R, nullptr, nullptr },
+	{ 3, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_Z, nullptr, nullptr },
+	{ 20, 0, nullptr, [] { Expect("Z opens the inventory beside the character", CharFlag && invflag && SectionNow() == SectionInventory); } },
+	{ 2, PLATFORM_PAD_Z, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("and closes it alone", CharFlag && !invflag); } },
+	{ 2, PLATFORM_PAD_Z, nullptr, nullptr },
+	{ 3, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_L, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("L from both goes to the map", AutomapActive && !CharFlag && !invflag); } },
+	{ 2, PLATFORM_PAD_B, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("and nothing is left open", SectionNow() == -1 && PauseMode == 0); } },
+
+	/* Whom the pad points at. L: the hero turns and stays. */
+	{ 2, 0, [] { AimFind(); AimPut(-1, 3); MyPlayer->_pdir = AimWay; }, nullptr },
+	{ 1, 0, nullptr, [] { Expect("one that hits goes before one that is only looked at", pcursmonst == AimNear); } },
+	{ 2, 0, [] { AimPut(-2, 3); MyPlayer->_pdir = AimWay; }, nullptr },
+	{ 1, 0, nullptr, [] { Expect("who the hero faces goes before a nearer one behind", pcursmonst == AimFar); } },
+	{ 3, AimAhead, [] { AimPut(-1, 3); }, [] { Expect("who is pointed at goes before one that hits", pcursmonst == AimFar); } },
+	{ 3, AimBack, nullptr, [] { Expect("and the other way the other", pcursmonst == AimNear); } },
+	{ 2, 0, nullptr, nullptr },
+	/* And A goes for who is pointed at, past the one that hits. */
+	{ 2, AimAhead | AimWalks | PLATFORM_PAD_A, [] { AimPut(-1, 3); Was = MyPlayer->position.tile; }, [] { Expect("A takes the one that is pointed at", pcursmonst == AimFar && LastPlayerAction == PlayerActionType::AttackMonsterTarget); } },
+	{ 140, PLATFORM_PAD_A, nullptr, [] { Expect("walks up to it with the cross let go of, and hits it", AimHurt(AimFar) && !AimHurt(AimNear)); } },
+	{ 20, 0, nullptr, nullptr },
+	{ 2, 0, [] { AimBegin(); AimPut(1, -1); }, nullptr },
+	{ 100, PLATFORM_PAD_A, nullptr, [] { Expect("with one each side, the one it faces", AimHurt(AimNear) && !AimHurt(AimFar)); } },
+	{ 100, AimBack | AimWalks | PLATFORM_PAD_A, nullptr, [] { Expect("and another way with A held is the other", AimHurt(AimFar)); } },
+	{ 20, 0, nullptr, nullptr },
+	{ 3, AimAhead, [] { AimPut(-2, 0); }, [] { Expect("with nobody that way, the nearest", pcursmonst == AimNear); } },
+	{ 4, 0, [] { MonstersClear(); }, [] { Expect("and with nobody at all, nobody", pcursmonst == -1); } },
+	/* The button is let go of while a window is open. */
+	{ 2, PLATFORM_PAD_A, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_A | PLATFORM_PAD_Z, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("a button let go of in a window is let go of", invflag && ControllerActionHeld == GameActionType_NONE); } },
+	{ 2, PLATFORM_PAD_Z, nullptr, nullptr },
+	{ 3, 0, nullptr, nullptr },
+
 	/* The pause's list. */
 	{ 2, PLATFORM_PAD_START, nullptr, nullptr },
 	{ 2, 0, nullptr, nullptr },
@@ -255,13 +402,32 @@ uint32_t bot_pad(uint32_t)
 	static size_t at;
 	static uint32_t ticks;
 
+	/* They wake up by themselves, as no stone curse is on them, and would walk: one that stands and has just begun to wait doesn't. */
+	if (ActiveMonsterCount > 0) {
+		for (auto &column : dMonster)
+			for (auto &one : column)
+				one = 0;
+	}
+	for (const int id : { AimNear, AimFar }) {
+		if (id < 0 || ActiveMonsterCount == 0)
+			continue;
+		Monster &monster = Monsters[id];
+		monster.mode = MonsterMode::Delay;
+		monster.var2 = 1000;
+		monster.position.future = monster.position.old = monster.position.tile;
+		dMonster[monster.position.tile.x][monster.position.tile.y] = static_cast<int16_t>(id + 1);
+	}
+
 	while (at < std::size(Steps)) {
 		const Step &step = Steps[at];
 		if (ticks == 0 && step.before != nullptr)
 			step.before();
 		if (ticks < step.ticks) {
 			ticks++;
-			return step.buttons;
+			uint32_t buttons = step.buttons & ~(AimAhead | AimBack | AimWalks);
+			if ((step.buttons & (AimAhead | AimBack)) != 0)
+				buttons |= AimButtons[(step.buttons & AimBack) != 0] | ((step.buttons & AimWalks) != 0 ? 0 : PLATFORM_PAD_L);
+			return buttons;
 		}
 		if (step.after != nullptr)
 			step.after();

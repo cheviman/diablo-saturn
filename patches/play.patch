@@ -270,19 +270,123 @@
  namespace devilution {
  
  GameActionType ControllerActionHeld = GameActionType_NONE;
-@@ -301,55 +303,64 @@
+@@ -230,18 +232,6 @@
  	}
  }
  
+-void CheckTownersNearby()
+-{
+-	for (size_t i = 0; i < GetNumTowners(); i++) {
+-		const int distance = GetDistance(Towners[i].position, 2);
+-		if (distance == 0)
+-			continue;
+-		if (!IsTownerPresent(Towners[i]._ttype))
+-			continue;
+-		pcursmonst = static_cast<int>(i);
+-	}
+-}
+-
+ bool HasRangedSpell()
+ {
+ 	const SpellID spl = MyPlayer->_pRSpell;
+@@ -270,11 +260,70 @@
+ 	return dMonster[mx][my] != 0;
+ }
+ 
++/* Whom the pad points at: the direction that is pressed, or with none the one that the hero faces. The original took the nearest and looked at
++ * the direction only between those of the same steps, so that nobody could go for the archer behind a zombie
++ * (https://github.com/cheviman/diablo-saturn/issues/9). */
++struct TargetAim {
++	Direction direction;
++	bool pressed;
++};
++
++/* How far somebody that is pointed at is taken before a nearer one: what is on the screen. */
++constexpr int AimReach = 6;
++/* The eighths of a turn to each side that still are that way. */
++constexpr int AimSide = 1;
++
++TargetAim TargetAimGet()
++{
++	const AxisDirection way = GetMoveDirection();
++
++	if (way.x == AxisDirectionX_NONE && way.y == AxisDirectionY_NONE)
++		return { MyPlayer->_pdir, false };
++	return { FaceDir[static_cast<std::size_t>(way.x)][static_cast<std::size_t>(way.y)], true };
++}
++
++bool AimHas(const TargetAim &aim, Point at)
++{
++	const Point from = MyPlayer->position.future;
++	const int turn = std::abs(static_cast<int>(aim.direction) - static_cast<int>(GetDirection(from, at)));
++
++	return from != at && std::min(turn, 8 - turn) <= AimSide;
++}
++
++/* The best until now: the original's order, whom can be hit before whom can be talked to, then the fewest steps, then the smallest turn. */
++struct TargetBest {
++	int monster = -1;
++	int steps = 0;
++	int rotations = 0;
++	bool canTalk = false;
++
++	void consider(int other, int otherSteps, Point at)
++	{
++		const bool otherTalks = CanTalkToMonst(Monsters[other]);
++		const int otherRotations = GetRotaryDistance(at);
++		if (monster != -1) {
++			if (!canTalk && otherTalks)
++				return;
++			if (canTalk == otherTalks && (steps < otherSteps || (steps == otherSteps && rotations < otherRotations)))
++				return;
++		}
++		*this = { other, otherSteps, otherRotations, otherTalks };
++	}
++};
++
++/* One who is beside the hero, and hits, goes before one further away that is only looked at; not before one that is pointed at. */
++int TargetChoose(const TargetAim &aim, const TargetBest &near, const TargetBest &aimed, int beside)
++{
++	if (aimed.monster == -1 || (aimed.canTalk && !near.canTalk))
++		return near.monster;
++	return aim.pressed || near.steps > beside ? aimed.monster : aimed.steps <= beside ? aimed.monster : near.monster;
++}
++
+ void FindRangedTarget()
+ {
+-	int rotations = 4;
+-	int distance = 25;
+-	bool canTalk = false;
++	constexpr int Beside = 1;
++	const TargetAim aim = TargetAimGet();
++	TargetBest near, aimed;
+ 
+ 	for (size_t i = 0; i < ActiveMonsterCount; i++) {
+ 		const int mi = ActiveMonsters[i];
+@@ -282,92 +331,120 @@
+ 
+ 		if (!CanTargetMonster(monster))
+ 			continue;
+-
+-		const bool newCanTalk = CanTalkToMonst(monster);
+-		if (pcursmonst != -1 && !canTalk && newCanTalk)
++		const Point at = monster.position.future;
++		const int distance = GetDistanceRanged(at);
++		near.consider(mi, distance, at);
++		if (AimHas(aim, at))
++			aimed.consider(mi, distance, at);
++	}
++	if (near.monster != -1)
++		pcursmonst = TargetChoose(aim, near, aimed, Beside);
++}
++
 +/* The original searches the whole map with a list that takes memory for each tile, up to 25 steps, each time it is asked. This looks no
 + * further than the hero's light goes, in the same order, and not at all when no monster is that near. */
 +constexpr int TargetReach = 12;
 +constexpr int TargetSide = TargetReach * 2 + 1;
 +
- void FindMeleeTarget()
- {
--	bool visited[MAXDUNX][MAXDUNY] = { {} };
--	int maxSteps = 25; // Max steps for FindPath is 25
++void FindMeleeTarget()
++{
 +	struct SearchNode {
 +		uint8_t x, y, steps;
 +	};
@@ -291,18 +395,63 @@
 +
 +	const Player &myPlayer = *MyPlayer;
 +	const Point start = myPlayer.position.future;
++	const TargetAim aim = TargetAimGet();
 +
-+	bool any = false;
-+	for (size_t i = 0; i < ActiveMonsterCount && !any; i++) {
++	/* The search ends at the nearest, and goes on past it only when there is somebody the way that is pointed at. */
++	bool any = false, anyAimed = false;
++	for (size_t i = 0; i < ActiveMonsterCount && !anyAimed; i++) {
 +		const Monster &monster = Monsters[ActiveMonsters[i]];
-+		any = start.WalkingDistance(monster.position.tile) <= TargetReach && CanTargetMonster(monster);
++		const Point at = monster.position.tile;
++		const int distance = start.WalkingDistance(at);
++		if (distance > TargetReach || (any && distance > AimReach) || !CanTargetMonster(monster))
+ 			continue;
+-		const int newDdistance = GetDistanceRanged(monster.position.future);
+-		const int newRotations = GetRotaryDistance(monster.position.future);
+-		if (pcursmonst != -1 && canTalk == newCanTalk) {
+-			if (distance < newDdistance)
++		any = true;
++		anyAimed = distance <= AimReach && AimHas(aim, at);
 +	}
 +	if (!any)
 +		return;
 +
++	TargetBest near, aimed;
 +	int maxSteps = TargetReach;
- 	int rotations = 4;
- 	bool canTalk = false;
++	size_t first = 0, last = 0;
++
++	visited[TargetReach] = 1U << TargetReach;
++	queue[last++] = { TargetReach, TargetReach, 0 };
++	while (first != last) {
++		const SearchNode node = queue[first++];
++		const Point from { start.x - TargetReach + node.x, start.y - TargetReach + node.y };
++
++		if (node.steps > maxSteps)
++			break;
++		for (auto pathDir : PathDirs) {
++			const int column = node.x + pathDir.deltaX;
++			const int row = node.y + pathDir.deltaY;
++			const Point to { from.x + pathDir.deltaX, from.y + pathDir.deltaY };
++
++			if (static_cast<unsigned>(column) >= TargetSide || static_cast<unsigned>(row) >= TargetSide || !InDungeonBounds(to))
+ 				continue;
+-			if (distance == newDdistance && rotations < newRotations)
++			const uint32_t bit = 1U << column;
++			if ((visited[row] & bit) != 0)
+ 				continue;
+-		}
+-		distance = newDdistance;
+-		rotations = newRotations;
+-		canTalk = newCanTalk;
+-		pcursmonst = mi;
+-	}
+-}
+-
+-void FindMeleeTarget()
+-{
+-	bool visited[MAXDUNX][MAXDUNY] = { {} };
+-	int maxSteps = 25; // Max steps for FindPath is 25
+-	int rotations = 4;
+-	bool canTalk = false;
 -
 -	struct SearchNode {
 -		int x, y;
@@ -323,17 +472,7 @@
 -		const SearchNode node = queue.front();
 -		queue.pop_front();
 -
-+	size_t first = 0, last = 0;
-+
-+	visited[TargetReach] = 1U << TargetReach;
-+	queue[last++] = { TargetReach, TargetReach, 0 };
-+	while (first != last) {
-+		const SearchNode node = queue[first++];
-+		const Point from { start.x - TargetReach + node.x, start.y - TargetReach + node.y };
-+
-+		if (node.steps > maxSteps)
-+			break;
- 		for (auto pathDir : PathDirs) {
+-		for (auto pathDir : PathDirs) {
 -			const int dx = node.x + pathDir.deltaX;
 -			const int dy = node.y + pathDir.deltaY;
 -
@@ -342,12 +481,7 @@
 -
 -			if (node.steps > maxSteps) {
 -				visited[dx][dy] = true;
-+			const int column = node.x + pathDir.deltaX;
-+			const int row = node.y + pathDir.deltaY;
-+			const Point to { from.x + pathDir.deltaX, from.y + pathDir.deltaY };
-+
-+			if (static_cast<unsigned>(column) >= TargetSide || static_cast<unsigned>(row) >= TargetSide || !InDungeonBounds(to))
- 				continue;
+-				continue;
 -			}
 -
 -			if (!PosOkPlayer(myPlayer, { dx, dy })) {
@@ -355,26 +489,33 @@
 -
 -				if (dMonster[dx][dy] != 0) {
 -					const int mi = std::abs(dMonster[dx][dy]) - 1;
-+			const uint32_t bit = 1U << column;
-+			if ((visited[row] & bit) != 0)
-+				continue;
+-					const Monster &monster = Monsters[mi];
+-					if (CanTargetMonster(monster)) {
+-						const bool newCanTalk = CanTalkToMonst(monster);
+-						if (pcursmonst != -1 && !canTalk && newCanTalk)
+-							continue;
+-						const int newRotations = GetRotaryDistance({ dx, dy });
+-						if (pcursmonst != -1 && canTalk == newCanTalk && rotations < newRotations)
+-							continue;
+-						rotations = newRotations;
+-						canTalk = newCanTalk;
+-						pcursmonst = mi;
+-						if (!canTalk)
+-							maxSteps = node.steps; // Monsters found, cap search to current steps
 +
 +			if (!PosOkPlayer(myPlayer, to)) {
 +				visited[row] |= bit;
 +				if (dMonster[to.x][to.y] != 0) {
 +					const int mi = std::abs(dMonster[to.x][to.y]) - 1;
- 					const Monster &monster = Monsters[mi];
- 					if (CanTargetMonster(monster)) {
- 						const bool newCanTalk = CanTalkToMonst(monster);
- 						if (pcursmonst != -1 && !canTalk && newCanTalk)
- 							continue;
--						const int newRotations = GetRotaryDistance({ dx, dy });
-+						const int newRotations = GetRotaryDistance(to);
- 						if (pcursmonst != -1 && canTalk == newCanTalk && rotations < newRotations)
- 							continue;
- 						rotations = newRotations;
-@@ -359,13 +370,11 @@
- 							maxSteps = node.steps; // Monsters found, cap search to current steps
++					if (CanTargetMonster(Monsters[mi])) {
++						near.consider(mi, node.steps, to);
++						if (node.steps < AimReach && AimHas(aim, to))
++							aimed.consider(mi, node.steps, to);
++						// Monsters found, cap search to current steps
++						if (aimed.monster != -1 && !aimed.canTalk)
++							maxSteps = std::min<int>(maxSteps, aimed.steps);
++						else if (near.monster != -1 && !near.canTalk)
++							maxSteps = std::min<int>(maxSteps, anyAimed && (aim.pressed || near.steps > 0) ? std::max(near.steps, AimReach - 1) : near.steps);
  					}
  				}
 -
@@ -384,13 +525,80 @@
 -			if (CanStep({ node.x, node.y }, { dx, dy })) {
 -				queue.push_back({ dx, dy, node.steps + 1 });
 -				visited[dx][dy] = true;
+-			}
+-		}
 +			if (CanStep(from, to)) {
 +				visited[row] |= bit;
 +				queue[last++] = { static_cast<uint8_t>(column), static_cast<uint8_t>(row), static_cast<uint8_t>(node.steps + 1) };
- 			}
- 		}
++			}
++		}
++	}
++	if (near.monster != -1)
++		pcursmonst = TargetChoose(aim, near, aimed, 0);
++}
++
++/* How far somebody is talked to from: the hero walks up to them. A cow isn't worth the walk. */
++constexpr int TalkReach = 5;
++constexpr int TalkReachCow = 2;
++
++void CheckTownersNearby()
++{
++	const TargetAim aim = TargetAimGet();
++	int best = 0;
++
++	for (size_t i = 0; i < GetNumTowners(); i++) {
++		const Towner &towner = Towners[i];
++		const bool cow = towner._ttype == TOWN_COW;
++		const int distance = GetDistance(towner.position, cow ? TalkReachCow : TalkReach);
++		if (distance == 0)
++			continue;
++		if (!IsTownerPresent(towner._ttype))
++			continue;
++		/* Who is pointed at, then the nearest, and a cow after anybody. */
++		const int rank = distance + (AimHas(aim, towner.position) ? 0 : TalkReach) + (cow ? 2 * TalkReach : 0);
++		if (best != 0 && best <= rank)
++			continue;
++		best = rank;
++		pcursmonst = static_cast<int>(i);
  	}
-@@ -499,8 +508,7 @@
+ }
+ 
+@@ -496,11 +573,42 @@
+ 	CheckRportal();
+ }
+ 
++/* The target that is held goes to whom the pad points at now; with nobody there it stays. */
++void TargetTurn()
++{
++	const TargetAim aim = TargetAimGet();
++	const int held = pcursmonst;
++
++	if (leveltype == DTYPE_TOWN || IsNoneOf(LastPlayerAction, PlayerActionType::AttackMonsterTarget, PlayerActionType::SpellMonsterTarget) || !aim.pressed || held == -1
++	    || AimHas(aim, Monsters[held].position.future))
++		return;
++	pcursmonst = -1;
++	FindActor();
++	if (pcursmonst == -1 || !AimHas(aim, Monsters[pcursmonst].position.future))
++		pcursmonst = held;
++}
++
++/* Who is pointed at is being gone for, with the button held. */
++bool TargetGoes()
++{
++	return leveltype != DTYPE_TOWN && ControllerActionHeld != GameActionType_NONE && pcursmonst != -1
++	    && IsAnyOf(LastPlayerAction, PlayerActionType::AttackMonsterTarget, PlayerActionType::SpellMonsterTarget)
++	    && AimHas(TargetAimGet(), Monsters[pcursmonst].position.future);
++}
++
++/* The target was looked for before this button, and maybe this direction, was pressed. */
++void TargetFresh()
++{
++	if (leveltype == DTYPE_TOWN || !TargetAimGet().pressed)
++		return;
++	pcursmonst = -1;
++	FindActor();
++}
++
  bool IsStandingGround()
  {
  	if (ControlMode == ControlTypes::Gamepad) {
@@ -400,7 +608,7 @@
  	}
  #ifndef USE_SDL1
  	if (ControlMode == ControlTypes::VirtualGamepad) {
-@@ -1712,6 +1720,7 @@
+@@ -1712,6 +1820,7 @@
  		if ((gbIsHellfire && SpellbookTab < 4) || (!gbIsHellfire && SpellbookTab < 3))
  			SpellbookTab++;
  	}
@@ -408,7 +616,7 @@
  }
  
  /**
-@@ -1832,16 +1841,7 @@
+@@ -1832,21 +1941,14 @@
  	if (!AutomapActive)
  		return;
  
@@ -426,7 +634,14 @@
  }
  
  void Movement(Player &player)
-@@ -2235,6 +2235,8 @@
+ {
+ 	if (PadMenuNavigatorActive || PadHotspellMenuActive || InGameMenu())
++		return;
++	if (TargetGoes())
+ 		return;
+ 
+ 	if (GetLeftStickOrDPadGameUIHandler() == nullptr) {
+@@ -2235,6 +2337,8 @@
  	return PointAndClickState;
  }
  
@@ -435,7 +650,7 @@
  bool IsMovementHandlerActive()
  {
  	return GetLeftStickOrDPadGameUIHandler() != nullptr;
-@@ -2245,6 +2247,14 @@
+@@ -2245,11 +2349,20 @@
  	// check for monsters first, then items, then towners.
  	if (ControlMode == ControlTypes::KeyboardAndMouse || IsPointAndClick()) {
  		return;
@@ -450,18 +665,27 @@
  	}
  
  	// While holding the button down we should retain target (but potentially lose it if it dies, goes out of view, etc)
-@@ -2348,6 +2358,10 @@
+ 	if (ControllerActionHeld != GameActionType_NONE && IsNoneOf(LastPlayerAction, PlayerActionType::None, PlayerActionType::Attack, PlayerActionType::Spell)) {
+ 		InvalidateTargets();
++		TargetTurn();
+ 
+ 		if (pcursmonst == -1 && ObjectUnderCursor == nullptr && pcursitem == -1 && pcursinvitem == -1 && pcursstashitem == StashStruct::EmptyCell && PlayerUnderCursor == nullptr) {
+ 			FindTrigger();
+@@ -2348,7 +2461,12 @@
  			ReleaseChrBtns(false);
  		return;
  	}
+-
 +	if (SpellbookFlag) {
 +		SpellBookTake();
 +		return;
 +	}
- 
++
++	TargetFresh();
  	Interact();
  }
-@@ -2358,6 +2372,46 @@
+ 
+@@ -2358,6 +2476,46 @@
  	if (IsVisualStoreOpen && GetLeftPanel().contains(MousePosition)) {
  		CheckVisualStoreButtonRelease(MousePosition);
  	}
@@ -508,7 +732,7 @@
  }
  
  bool SpellHasActorTarget()
-@@ -2464,6 +2518,11 @@
+@@ -2464,6 +2622,11 @@
  		return;
  	}
  
@@ -520,7 +744,7 @@
  	UpdateSpellTarget(myPlayer._pRSpell);
  	CheckPlrSpell(false);
  	if (PlayerUnderCursor != nullptr)
-@@ -2482,8 +2541,12 @@
+@@ -2482,8 +2645,12 @@
  
  	Player &myPlayer = *MyPlayer;
  	const Item &item = GetInventoryItem(myPlayer, pcursinvitem);
@@ -534,6 +758,15 @@
  			return;
  		}
  		if (GetSpellData(item._iSpell).isTargeted()) {
+@@ -2558,6 +2725,8 @@
+ 
+ 	if (pcursitem != -1) {
+ 		NetSendCmdLocParam1(true, CMD_GOTOAGETITEM, cursPosition, pcursitem);
++	} else if (leveltype == DTYPE_TOWN && pcursmonst != -1) {
++		Interact();
+ 	} else if (ObjectUnderCursor != nullptr) {
+ 		NetSendCmdLoc(MyPlayerId, true, CMD_OPOBJXY, cursPosition);
+ 		LastPlayerAction = PlayerActionType::OperateObject;
 --- a/Source/panels/spell_book.cpp
 +++ b/Source/panels/spell_book.cpp
 @@ -22,6 +22,10 @@

@@ -43,3 +43,5 @@ and Pillow. Their licences are in its `licenses` folder, with Janus's, libyaul's
 ## This port
 
 Sebastian Toyos (ChevimanPorts). The ChevimanPorts picture (`art/chevimanports.bmp`) is his.
+
+RetroNimrods tested 1.0-shareware on a real Saturn and told what was wrong with it.
