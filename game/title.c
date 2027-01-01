@@ -10,7 +10,7 @@
  *                  colour offset.
  *    Version:      0.3.0
  *    Created:      26-12-2026
- *    Modified:     29-12-2026 (0.2.0: on Janus's list, sprite memory and text), 01-01-2027 (0.3.0: the logo's copy in parts)
+ *    Modified:     29-12-2026 (0.2.0: on Janus's list, sprite memory and text), 01-01-2027 (0.3.0: the logo's copy in parts, and black between the menu and the options)
  *    Author:       Sebastian Toyos
  */
 #include <stdio.h>
@@ -61,6 +61,10 @@
 #define LOGO_PART_TABLES(size)	((((size) * 4) / 3) / 32)
 #define FADE_IN_FIELDS		32
 #define FADE_OUT_FIELDS		20
+/* From the menu to the options and back: to black, and from it. */
+#define CHANGE_FIELDS		8
+/* From a list being sent to its drawing being the one that is seen, both of a frame's fields. */
+#define LIST_FIELDS		3
 
 /* The options' lines. */
 #define TEXT_WIDTH		440
@@ -366,22 +370,39 @@ _options_show(const title_t *title, const options_page_t *page, uint32_t spin)
 	bitmap_list_send();
 }
 
-/* The options' screen, until it is closed. A list with nothing in it goes first: the picture gets dark with none of the menu over it. */
+/* To black, or from it, the picture and what is over it: the picture is `dark` under the options. What is on the screen is changed while
+ * nothing is seen, for a list and the picture's offset don't get there in the same field: one was seen without the other, which was a blink
+ * (https://github.com/cheviman/diablo-saturn/issues/15). */
+static void
+_change_fade(const title_hooks_t *hooks, bool dark, bool out)
+{
+	static const vdp2_scrn_coff_rgb_t dim = { .r = DIM, .g = DIM, .b = DIM };
+	const vdp2_scrn_coff_rgb_t * const lit = dark ? &dim : &FADE_RGB_NONE;
+	fade_t picture, sprites;
+	bool going = true;
+
+	fade_start(&picture, VDP2_SCRN_NBG0, VDP2_SCRN_COFF_B, out ? lit : &FADE_RGB_BLACK, out ? &FADE_RGB_BLACK : lit, CHANGE_FIELDS);
+	fade_start(&sprites, VDP2_SCRN_SPRITE, VDP2_SCRN_COFF_A, out ? &FADE_RGB_NONE : &FADE_RGB_BLACK,
+	    out ? &FADE_RGB_BLACK : &FADE_RGB_NONE, CHANGE_FIELDS);
+	while (going) {
+		bitmap_fields_wait(1);
+		hooks->tick();
+		going = fade_step(&picture);
+		(void)fade_step(&sprites);
+	}
+}
+
+/* The options' screen, until it is closed, from the menu's to black. */
 static void
 _options_run(title_t *title, const title_hooks_t *hooks, uint32_t *before)
 {
-	const vdp2_scrn_coff_rgb_t dim = { .r = DIM, .g = DIM, .b = DIM };
 	uint32_t fields = 0, spin = 0;
 
 	hooks->open();
-	draw_list_begin(NULL);
-	bitmap_list_send();
-	bitmap_fields_wait(2);
-	vdp2_scrn_coff_rgb_set(VDP2_SCRN_COFF_B, &dim);
-	vdp2_scrn_coff_set(VDP2_SCRN_NBG0, VDP2_SCRN_COFF_B);
-	/* The lines aren't seen before the picture is dark. */
-	bitmap_fields_wait(1);
+	_change_fade(hooks, false, true);
 	_options_show(title, hooks->page(), spin);
+	bitmap_fields_wait(LIST_FIELDS);
+	_change_fade(hooks, true, false);
 
 	while (true) {
 		bitmap_fields_wait(1);
@@ -405,10 +426,7 @@ _options_run(title_t *title, const title_hooks_t *hooks, uint32_t *before)
 			_options_show(title, hooks->page(), spin);
 		}
 	}
-	draw_list_begin(NULL);
-	bitmap_list_send();
-	bitmap_fields_wait(2);
-	vdp2_scrn_coff_set(VDP2_SCRN_NBG0, VDP2_SCRN_COFF_A);
+	_change_fade(hooks, true, true);
 }
 
 /* Undoes what game/view.c doesn't set again: the screens, the sprites' colours' place, the colour offset and the VDP2's memory,
@@ -493,7 +511,9 @@ title_run(bool kept, uint8_t *room, uint32_t size, const title_hooks_t *hooks)
 				}
 				_options_run(&title, hooks, &before);
 				title.spanish = hooks->spanish();
-				changed = true;
+				_list_show(&title, first, last, choice, place, spin);
+				bitmap_fields_wait(LIST_FIELDS);
+				_change_fade(hooks, false, false);
 			} else if ((pressed & BUTTONS_CHOOSE) != 0) {
 				leaving = 1;
 

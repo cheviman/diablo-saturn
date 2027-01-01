@@ -4,6 +4,7 @@
 
 - The title no longer flickers on a console: the logo's next frame went to the video memory in one piece, which there takes longer than the
   picture it had to be ready for (#15).
+- Going into OPTIONS and back no longer blinks: one screen goes to black and the other comes out of it (#15).
 - A is a blow now: the hero hits where you press, or where they face, and looks for nobody. "Find the target by itself" in OPTIONS gives back the
   attack that looks for a monster and walks up to it (#14).
 - A blow pressed in the middle of a step isn't lost.

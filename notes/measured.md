@@ -70,6 +70,8 @@ save is 0.1 to 0.95 ms a frame, 10 frames were late against 12, and they take 6 
 | The map over the game (`tests/ui/chart_check.h`, `ui_pc`'s command `chart 120`) | town and both levels, a screen that goes round while the level is seen: dot by dot the original's, at its place | looked at: town, level 2, a walk, the inventory, the pause |
 | Talking to everybody in town, from every tile up to four steps away, with A and B, as the game begins and after the dungeon (`tests/play/talk.sh`) | 1,560 talks, and 152 from behind a wall or a fence | from five steps with B, and with A after the console was turned off and on (`drive-talk.sh`) |
 | The title with the cartridge's copies at a console's pace, 16 cycles a long word (a copy of chevoz with that figure; its own charges 2): 710 fields from the title to OPTIONS and out | - | 1.0.1: the logo missing one field in six, 149 fields that differ from both beside them. In parts: 4, flames and the fade; the same at 22 cycles. The logo moves every 4 fields in both emulators |
+| Going into OPTIONS and back, field by field, in both emulators | - | 1.0.1: 3 or 4 fields with the picture alone, bright on the way in and dark on the way out, and the lines or the logo over the wrong one for 1 or 2. Now to black and from it, with nothing of one screen over the other |
+| A fight on level 2 with those slow copies, 1,300 fields | - | no blink: one field that differs from both beside it, in one place of 120 |
 | Spanish | five recorded games, the same sums; every window and shop, a speech | title, notices, shop, windows and pause looked at |
 
 The shareware has no quests and nobody talks in it, so the speeches are seen on the PC alone. The disc also boots to the title in Mednafen

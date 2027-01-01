@@ -9,8 +9,8 @@
 # Modified:     01-01-2027 (0.1.1: the target's line)
 # Author:       Sebastian Toyos
 mkdir -p out/drive
-B=${B:-build-pad} py -3.14t -u tools/drive.py - options r1850 s:o01 t:D t:A r20 s:o02 t:R r20 s:o10 t:D t:L t:L t:D t:L t:D t:A r20 s:o11 t:D t:D t:D t:A r20 s:o03 t:D t:D t:R r20 s:o04 \
- t:B t:B r40 s:o05 t:U t:A k20 p:S k23 p: r90 s:o06 p:U r12 p: r12 p:A r12 p: r60 s:o07 p:U r12 p: r12 p:U r12 p: r12 p:A r12 p: r60 s:o08 \
+B=${B:-build-pad} py -3.14t -u tools/drive.py - options r1850 s:o01 t:D t:A r40 s:o02 t:R r20 s:o10 t:D t:L t:L t:D t:L t:D t:A r20 s:o11 t:D t:D t:D t:A r20 s:o03 t:D t:D t:R r20 s:o04 \
+ t:B t:B r60 s:o05 t:U t:A k20 p:S k23 p: r90 s:o06 p:U r12 p: r12 p:A r12 p: r60 s:o07 p:U r12 p: r12 p:U r12 p: r12 p:A r12 p: r60 s:o08 \
  p:S r12 p: r30 p:C r12 p: r30 z r1850 s:o09 > out/drive/options.log 2>&1
 tail -n 3 out/drive/options.log | cut -c1-200
 grep -E "^options:|^save:|kept:|^pad|no file: fonts" out/drive/options.txt
