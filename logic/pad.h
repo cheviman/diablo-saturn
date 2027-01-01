@@ -1,8 +1,9 @@
 /**
  *    Name:         pad.h
  *    Description:  The Saturn's pad as the game's controls ask for it (patched-play/controls/plrctrls.cpp).
- *    Version:      0.1.0
+ *    Version:      0.2.0
  *    Created:      26-12-2026
+ *    Modified:     01-01-2027 (0.2.0: MapOver)
  *    Author:       Sebastian Toyos
  */
 #pragma once
@@ -19,6 +20,9 @@ enum section : int8_t { SectionInventory, SectionCharacter, SectionSpells, Secti
 constexpr const char *SectionNames[SectionCount] = { "Inventory", "Character", "Spells", "Quests", "Map" };
 /* The one that is open, or -1. */
 int SectionNow();
+
+/* The level's map is over the game (game/chart.h): L held and START. */
+extern bool MapOver;
 
 /* What the pad is on in the pause, one line after the other: the sections are the ones above. */
 enum pause_choice : uint8_t {

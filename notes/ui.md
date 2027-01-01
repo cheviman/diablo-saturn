@@ -40,6 +40,9 @@ Pictures: run `ui_pc` with `UI_BLOCK`, `UI_PAL`, `UI_SHOTS`, `UI_SCRIPT=tests/ui
 The pause and its options: the same with `UI_SCRIPT=tests/ui/options.txt`, `tests/ui/options-pad.txt` and 130 ticks; the language is changed
 in it, after the second picture.
 
+The map over the game against the original's: a script of `3 chart 120` and 6 ticks, with `LEVEL=0`, `1` and `2` in `logic/ui-pc.sh`. It says
+`CHART WRONG` if a dot differs, and its control must be seen.
+
 In Spanish: the same with `SPANISH=data/disc/SPANISH.BIN`, which is also what the console's setting is then. No word is
 painted in the art. The character's words are written over its boxes as the window is drawn.
 

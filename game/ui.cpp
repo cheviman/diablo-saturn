@@ -985,7 +985,7 @@ const char *HintNow()
 
 	/* The pause and its map have the pad's own letters. */
 	if (AutomapActive) {
-		std::snprintf(hint, sizeof(hint), language_text("%c: close"), 'B');
+		std::snprintf(hint, sizeof(hint), language_text("%c + START: over the game  %c: close"), options_button(PLATFORM_PAD_L), 'B');
 		return hint;
 	}
 	if (PauseMode != 0 || MyPlayerIsDead || IsPlayerInStore() || qtextflag)

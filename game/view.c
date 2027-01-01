@@ -7,11 +7,12 @@
  *                  it by the walls in front and leave it in the VDP1's memory, which is texture_cache.h's: it stays there while there
  *                  is room, for whoever has the same one. In the 640-dot modes the frame buffer has 8 bits a dot (ST-013-R3 Table 4.2),
  *                  so a sprite has the first palette's colours and its light goes in its dots.
- *    Version:      0.3.0
+ *    Version:      0.4.0
  *    Created:      26-12-2026
  *    Modified:     29-12-2026 (0.2.0: the plane, the list and the pictures by Janus's liblayer2d);
  *                  30-12-2026 (0.3.0: a frame begins without waiting for the last one's V blank, and the light and the parts ahead go in the
- *                  time to spare)
+ *                  time to spare);
+ *                  01-01-2027 (0.4.0: the level's map over the game, chart.h)
  *    Author:       Sebastian Toyos
  *
  *    The game blends the walls of the hero's room with what is behind them. Here every other dot of it is left (_block_cut): the walls
@@ -28,7 +29,9 @@
 #include <mm/lwram.h>
 #include <page_plane.h>
 #include <texture_cache.h>
+#include <window.h>
 
+#include "chart.h"
 #include "ui.h"
 #include "view.h"
 
@@ -59,11 +62,13 @@
 #define RING_CELLS_Y		(RING_HEIGHT / 8)
 #define PART_NONE		0xFFFFFFFFUL
 
-/* VDP2 VRAM: the ring in A0, A1 and the first 74 KB of B0, and its names in B1. It is the only plane: what is over the view is the VDP1's,
- * for a second one's cells would take the last timings the CPU has to write the light's names in (ST-058-R2 section 3.2). */
+/* VDP2 VRAM: the ring in A0, A1 and the first 74 KB of B0, and its names in B1. The chart (chart.h) has the rest of B0 and 32 KB of B1. Of
+ * the four timings that a bank has in these modes the two planes take three, in B0 and B1 together: the one left is the CPU's, which writes
+ * the light's names and the cells while the picture is shown (ST-058-R2 section 3.2, plane_banks.h's cpu_banks). */
 #define CELL_SIZE		64
 #define CELLS_BANK		0
 #define NAMES_BANK		3
+#define BANKS_ALL		0xF
 #define NAMES_BANK_KEPT		0x10000	/* its second half has COLOURS_VRAM and BACK_VRAM */
 #define PLANE_PAGES		2	/* side by side: the ring is wider than one */
 #define BACK_VRAM		VDP2_VRAM_ADDR(3, 0x1FFFE)
@@ -71,9 +76,13 @@
 #define PAGE_NAMES		(PAGE_CELLS * PAGE_CELLS)
 /* A name of two words (ST-058-R2 section 4.6): the palette in bits 22 to 16, of which 256 colours take the high three. */
 #define NAME_LEVEL		20
+/* The darkest level's colours are all black, and its cells are shown by one that is clear, over the back screen's black: so no cell has its
+ * palette, and the chart's 16 colours are there. */
+#define CHART_COLOURS		((VIEW_DARK * VIEW_COLOURS) / 16)
+#define RING_BYTES		(RING_CELLS_X * RING_CELLS_Y * CELL_SIZE)
 
 /* The VDP1's memory for the pictures: 76 KB at the most are on the screen in a fight of level 2, and the rest keeps the last ones. */
-#define PICTURES_SIZE		(186 * 1024)
+#define PICTURES_SIZE		(178 * 1024)
 #define TEXTURES		128
 #define TEXTURES_KEPT		TEXTURE_CACHE_KEPT_FRAMES_DEFAULT
 /* A picture's key: its frame, its colours and where the walls cut it. No address of the work RAMs or the cartridge has the high four bits
@@ -85,8 +94,8 @@
 #define PICTURE_LARGE		12288	/* 104 x 111, the largest object's */
 #define HELD_MAX		VIEW_THINGS
 #define HELD_NONE		0xFF
-/* The frame's list: the things, or the loading's picture, and the two runs of tables that stay in the VDP1's memory. */
-#define LIST_TABLES		(DRAW_LIST_PREAMBLE_COUNT + VIEW_THINGS + 2 + DRAW_LIST_END_COUNT)
+/* The frame's list: the things, or the loading's picture, the chart's arrow, and the two runs of tables that stay in the VDP1's memory. */
+#define LIST_TABLES		(DRAW_LIST_PREAMBLE_COUNT + VIEW_THINGS + 3 + DRAW_LIST_END_COUNT)
 #define DEPTH_THINGS		2	/* the farthest; those of one depth are drawn in the order they are added */
 #define DEPTH_WINDOW		1
 #define DEPTH_OVER		0
@@ -108,8 +117,20 @@
 #define ORB_GAP			8	/* between the spell and the belt */
 #define HALF_WIDTH		320
 
-#define PRIORITY_MAP		2
+/* The chart is over what stands on the floor, as the original's, but the windows and the HUD are sprites too: with a window open it goes
+ * under all of them, and without one it isn't shown where the HUD is. */
+#define PRIORITY_MAP		1
+#define PRIORITY_CHART_UNDER	2
 #define PRIORITY_SPRITES	3
+#define PRIORITY_CHART_OVER	4
+#define CHART_TOP		(ORB_TOP - 1)	/* the last row above the orbs */
+#define CHART_BETWEEN_LEFT	(ORB_LEFT + VIEW_ORB_WIDTH)	/* and between them, down to the words over the belt */
+#define CHART_BETWEEN_TOP	347
+#define CHART_ARROW_SIZE	(CHART_ARROW_WIDTH * CHART_ARROW_HEIGHT)
+/* A block of it takes up to this many lines of the 262 a field has, and no frame is to begin later for it. */
+#define CHART_LINES		48
+#define LINES_FIELD		262
+#define LINES_SHOWN		224
 
 #define FIELDS_FRAME		2
 
@@ -204,7 +225,7 @@ static uint32_t _remade_number = VIEW_NUMBERS, _remade;	/* the thing whose art i
 static draw_t _draws[VIEW_THINGS];
 static uint32_t _draw_count;
 static volatile int32_t _ends[2] __aligned(16);	/* the draw each CPU is at, the slave from the first and the master from the last */
-static uint32_t _window_dots, _tabs_dots, _hud_dots, _orb_dots;
+static uint32_t _window_dots, _tabs_dots, _hud_dots, _orb_dots, _arrow_dots;
 static draw_list_kept_t _window_run, _over_run;
 static bool _cut_on, _map_hidden;
 static uint32_t _cut_dots, _cut_bar, _cut_line;
@@ -216,11 +237,16 @@ static int32_t _window_x, _window_y, _window_w, _window_h;
 static uint8_t _list_memory[DRAW_LIST_MEMORY_SIZE(LIST_TABLES)] __aligned(DRAW_LIST_MEMORY_ALIGN);
 static page_plane_t _plane;
 static volatile uint32_t *_cells, *_names;	/* the plane's, in the VDP2's memory */
-static uint32_t _cell_first;			/* the first cell's number in a name */
+static uint32_t _cell_first, _cell_clear;	/* the first cell's number in a name, and a clear one's */
 static uint32_t _shown;		/* the field the last list sent is taken at */
 enum { SENT_NONE, SENT_WAITS, SENT_BLANKED };
 static volatile uint32_t _sent;	/* the last list sent waits for its V blank, or is in it */
 static int32_t _sent_x, _sent_y;	/* and its camera */
+static bool _chart_on, _sent_chart, _sent_over;		/* the chart is shown; and how it is in the last list sent */
+static int32_t _chart_x, _chart_y, _sent_chart_x, _sent_chart_y;
+static int32_t _arrow_x, _arrow_y;
+static bool _chart_shown;	/* as the registers have it */
+static uint32_t _arrow;
 static void _list_blanked(void);
 
 static void
@@ -432,14 +458,17 @@ _part_names(int32_t column, int32_t row, uint32_t key)
 	const uint32_t place_x = (uint32_t)column % RING_COLUMNS, place_y = (uint32_t)row % RING_ROWS;
 	uint32_t number = _cell_first + (((place_y * 2 * RING_CELLS_X) + (place_x * 4)) * 2);
 	const uint32_t own = (key & 0xF) << NAME_LEVEL, other = (key >> 4) << NAME_LEVEL;
+	/* A dark cell's name is the clear one's: of the other bits it has none. */
+	const uint32_t own_bits = ((key & 0xF) != VIEW_DARK) ? ~0UL : 0, other_bits = ((key >> 4) != VIEW_DARK) ? ~0UL : 0;
+	const uint32_t own_name = (own_bits != 0) ? own : _cell_clear, other_name = (other_bits != 0) ? other : _cell_clear;
 	const uint8_t *corner = _corner[((row & 1) * 2) + (column & 1)];
 	volatile uint32_t *name = _names + (((x / PAGE_CELLS) % PLANE_PAGES) * PAGE_NAMES) + ((y % PAGE_CELLS) * PAGE_CELLS) + (x % PAGE_CELLS);
 
 	for (uint32_t line = 2; line != 0; line--) {
-		name[0] = (number + 0) | ((corner[0] != 0) ? other : own);
-		name[1] = (number + 2) | ((corner[1] != 0) ? other : own);
-		name[2] = (number + 4) | ((corner[2] != 0) ? other : own);
-		name[3] = (number + 6) | ((corner[3] != 0) ? other : own);
+		name[0] = (corner[0] != 0) ? (((number + 0) & other_bits) | other_name) : (((number + 0) & own_bits) | own_name);
+		name[1] = (corner[1] != 0) ? (((number + 2) & other_bits) | other_name) : (((number + 2) & own_bits) | own_name);
+		name[2] = (corner[2] != 0) ? (((number + 4) & other_bits) | other_name) : (((number + 4) & own_bits) | own_name);
+		name[3] = (corner[3] != 0) ? (((number + 6) & other_bits) | other_name) : (((number + 6) & own_bits) | own_name);
 		number += RING_CELLS_X * 2;
 		corner += 4;
 		name += PAGE_CELLS;
@@ -570,8 +599,19 @@ _light_move(int32_t rows)
 	VIEW_COUNT(view_figures.names += written);
 }
 
-/* A little of what the next frame would do first, false when there is nothing: the light the game has changed, which it has by now, and
- * the parts of the ring that are ahead. */
+/* The lines there are to the end of the field, which is where the V blank begins. */
+static uint32_t
+_lines_left(void)
+{
+	vdp2_tvmd_extern_latch();
+
+	const uint32_t line = vdp2_tvmd_vcount_get() >> 1;	/* the field is in its last bit: these modes are interlaced */
+
+	return (line < LINES_SHOWN) ? (LINES_SHOWN - line) : (LINES_FIELD - line + LINES_SHOWN);
+}
+
+/* A little of what the next frame would do first, false when there is nothing: the light the game has changed, which it has by now,
+ * the parts of the ring that are ahead, and the chart, whether it is shown or not. */
 static bool
 _idle_work(void)
 {
@@ -590,7 +630,8 @@ _idle_work(void)
 			return true;
 		}
 	}
-	return false;
+	/* The pictures of this frame are made: the master's place for one is free. */
+	return (_lines_left() >= CHART_LINES) && chart_work(_pictures[0]);
 }
 
 /* A tile's piece and what is over it, in one number: there are fewer than 2048 pieces and 32 specials. */
@@ -988,6 +1029,11 @@ _list_make(void)
 
 		(void)draw_list_sprite_add(&sprite, DEPTH_THINGS);
 	}
+	if (_chart_on) {
+		const draw_list_sprite_t sprite = _sprite_make(_arrow_dots + (_arrow * CHART_ARROW_SIZE), CHART_ARROW_WIDTH, CHART_ARROW_HEIGHT, _arrow_x, _arrow_y);
+
+		(void)draw_list_sprite_add(&sprite, DEPTH_THINGS);
+	}
 	if (_window_w > 0) {
 		(void)draw_list_kept_add(&_window_run, DEPTH_WINDOW);
 	}
@@ -1195,6 +1241,18 @@ _list_blanked(void)
 	_sent = (_sent == SENT_WAITS) ? SENT_BLANKED : _sent;
 }
 
+/* The chart's place, and whether it is over the sprites. */
+static void
+_chart_set(void)
+{
+	static const window_use_t over = { .w0 = true, .w1 = true, .w0_area = WINDOW_AREA_OUTSIDE, .w1_area = WINDOW_AREA_OUTSIDE, .logic = WINDOW_LOGIC_AND };
+
+	vdp2_scrn_scroll_x_set(VDP2_SCRN_NBG1, FIX16(0) + ((_sent_chart_x & 1023) << 16));
+	vdp2_scrn_scroll_y_set(VDP2_SCRN_NBG1, FIX16(0) + ((_sent_chart_y & 511) << 16));
+	vdp2_scrn_priority_set(VDP2_SCRN_NBG1, _sent_over ? PRIORITY_CHART_OVER : PRIORITY_CHART_UNDER);
+	window_screen_set(WINDOW_SCREEN_NBG1, _sent_over ? &over : NULL);
+}
+
 static void
 _list_taken(void *work __unused)
 {
@@ -1204,7 +1262,15 @@ _list_taken(void *work __unused)
 	_sent = SENT_NONE;
 	if (_map_hidden && !_cut_on) {
 		_map_hidden = false;
+		_chart_shown = false;
 		vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0);
+	}
+	if (!_map_hidden && (_sent_chart != _chart_shown)) {
+		_chart_shown = _sent_chart;
+		vdp2_scrn_display_set(_chart_shown ? (VDP2_SCRN_DISPTP_NBG0 | VDP2_SCRN_DISPTP_NBG1) : VDP2_SCRN_DISPTP_NBG0);
+	}
+	if (_chart_shown) {
+		_chart_set();
 	}
 	vdp2_scrn_scroll_x_set(VDP2_SCRN_NBG0, FIX16(0) + ((_sent_x & 1023) << 16));
 	vdp2_scrn_scroll_y_set(VDP2_SCRN_NBG0, FIX16(0) + ((_sent_y & 511) << 16));
@@ -1229,6 +1295,10 @@ _send(void)
 	cpu_perf_t time;
 
 	_time_begin(&time);
+	/* With no time to spare the chart goes on all the same, a block a frame. */
+	if (_chart_on && chart_waits()) {
+		(void)chart_work(_pictures[0]);
+	}
 	while ((int32_t)(view_fields - _shown) < (FIELDS_FRAME - 1)) {
 		(void)_idle_work();
 	}
@@ -1246,6 +1316,10 @@ _send(void)
 	vdp1_sync();
 	_sent_x = _camera_x;
 	_sent_y = _camera_y;
+	_sent_chart = _chart_on;
+	_sent_chart_x = _chart_x;
+	_sent_chart_y = _chart_y;
+	_sent_over = (_window_w == 0) && !_tabs_on && (_hud_on == VIEW_HUD_ORBS);
 	_sent = SENT_WAITS;
 
 	const uint32_t taken = view_fields + 1, fields __unused = taken - _shown;
@@ -1263,6 +1337,30 @@ _show(void)
 {
 	_send();
 	_taken_wait();
+}
+
+void
+view_chart_start(const chart_source_t *source)
+{
+	chart_start(source);
+}
+
+uint8_t *
+view_arrow_dots(uint32_t direction)
+{
+	return (uint8_t *)(_arrow_dots + (direction * CHART_ARROW_SIZE));
+}
+
+void
+view_chart_set(bool shown, int32_t x, int32_t y, int32_t at_x, int32_t at_y, uint32_t direction)
+{
+	_chart_on = shown;
+	_chart_x = x - at_x;
+	_chart_y = y - at_y;
+	_arrow = direction;
+	_arrow_x = at_x - (CHART_ARROW_WIDTH / 2);
+	_arrow_y = at_y - (CHART_ARROW_HEIGHT / 2);
+	chart_place(_chart_x, _chart_y);
 }
 
 uint32_t
@@ -1401,28 +1499,39 @@ _screen_load(const uint8_t *file)
 	for (uint32_t i = 0; i < (VIEW_LEVELS * VIEW_COLOURS); i++) {
 		colours[i] = palettes[i];
 	}
+	chart_colours_set(colours + (CHART_COLOURS * 16), palettes);
 	memcpy(_lights, file + screen->lights, sizeof(_lights));
 }
 
 static void
 _screens_init(void)
 {
-	/* The banks that aren't the names' are read all the time; theirs is written during the display. */
 	static const page_plane_layout_t layout = {
-		.copies = 1, .char_bytes = RING_CELLS_X * RING_CELLS_Y * CELL_SIZE, .pages = PLANE_PAGES, .cg_bank = CELLS_BANK, .pn_bank = NAMES_BANK,
+		.copies = 1, .char_bytes = RING_BYTES + CHART_BYTES, .pages = PLANE_PAGES + CHART_PAGES, .cg_bank = CELLS_BANK, .pn_bank = NAMES_BANK,
 		.tables_bank = PLANE_BANKS_ANY, .reserved = { [NAMES_BANK] = NAMES_BANK_KEPT },
-		.nbg = { { .on = true, .colours = PLANE_BANKS_COLOURS_256, .priority = PRIORITY_MAP, .plane_size = VDP2_SCRN_PLANE_SIZE_2X1 } }
+		.cpu_banks = BANKS_ALL,
+		.nbg = {
+			{ .on = true, .colours = PLANE_BANKS_COLOURS_256, .priority = PRIORITY_MAP, .plane_size = VDP2_SCRN_PLANE_SIZE_2X1 },
+			{ .on = true, .colours = PLANE_BANKS_COLOURS_16, .priority = PRIORITY_CHART_UNDER, .plane_size = VDP2_SCRN_PLANE_SIZE_2X1,
+			    .map = { PLANE_PAGES, PLANE_PAGES, PLANE_PAGES, PLANE_PAGES } }
+		}
 	};
 
 	vdp2_cram_mode_set(VDP2_CRAM_MODE_1);
 	page_plane_set(&_plane, &layout);
 	vdp2_cram_offset_set(VDP2_SCRN_NBG0, VDP2_CRAM_ADDR(0));
+	vdp2_cram_offset_set(VDP2_SCRN_NBG1, VDP2_CRAM_ADDR(0));
+	window_rect_set(WINDOW_W0, 0, 0, VIEW_WIDTH - 1, CHART_TOP);
+	window_rect_set(WINDOW_W1, CHART_BETWEEN_LEFT, 0, VIEW_WIDTH - 1 - CHART_BETWEEN_LEFT, CHART_BETWEEN_TOP);
 
 	const page_plane_copy_t * const plane = page_plane_copy_get(&_plane, PAGE_PLANE_SHOWN);
 
 	_cells = plane->chars;
 	_names = plane->page[0];
 	_cell_first = plane->first_char;
+	/* The chart's first two cells, which are clear, are one of the floor's. */
+	_cell_clear = _cell_first + (RING_BYTES / 32);
+	chart_init(_cells + (RING_BYTES / sizeof(uint32_t)), _cell_clear, plane->page[PLANE_PAGES], CHART_COLOURS);
 	for (uint32_t i = 0; i < 8; i++) {
 		vdp2_sprite_priority_set((vdp2_sprite_register_t)i, PRIORITY_SPRITES);
 	}
@@ -1440,8 +1549,8 @@ _screens_init(void)
 	env.erase_points[1] = (int16_vec2_t){ .x = VIEW_WIDTH - 1, .y = SCREEN_HEIGHT - 1 };
 	vdp1_env_set(&env);
 	/* Table 0 is Janus's own. */
-	vdp1_vram_partitions_set(LIST_TABLES - 1, PICTURES_SIZE + (VIEW_WIDTH * OVER_ROWS) + (2 * ORB_SIZE) + DRAW_LIST_KEPT_SIZE(WINDOW_TABLES, 1) +
-	    DRAW_LIST_KEPT_SIZE(OVER_TABLES, 1), 0, 0);
+	vdp1_vram_partitions_set(LIST_TABLES - 1, PICTURES_SIZE + (VIEW_WIDTH * OVER_ROWS) + (2 * ORB_SIZE) +
+	    (CHART_ARROWS * CHART_ARROW_SIZE) + DRAW_LIST_KEPT_SIZE(WINDOW_TABLES, 1) + DRAW_LIST_KEPT_SIZE(OVER_TABLES, 1), 0, 0);
 	vdp1_vram_partitions_get(&vram);
 	(void)draw_list_memory_init(_list_memory, LIST_TABLES);
 	(void)texture_cache_init(&_textures, vram.texture_base, PICTURES_SIZE, _texture_records, TEXTURES, TEXTURES_KEPT);
@@ -1451,7 +1560,9 @@ _screens_init(void)
 	_orb_dots = _hud_dots + (VIEW_WIDTH * VIEW_HUD_HEIGHT);
 	memset((void *)_window_dots, 0, (VIEW_WIDTH * OVER_ROWS) + (2 * ORB_SIZE));
 
-	const uint32_t runs = _orb_dots + (2 * ORB_SIZE);
+	_arrow_dots = _orb_dots + (2 * ORB_SIZE);
+
+	const uint32_t runs = _arrow_dots + (CHART_ARROWS * CHART_ARROW_SIZE);
 
 	draw_list_kept_init(&_window_run, runs, WINDOW_TABLES, 1);
 	draw_list_kept_init(&_over_run, runs + DRAW_LIST_KEPT_SIZE(WINDOW_TABLES, 1), OVER_TABLES, 1);
@@ -1689,6 +1800,8 @@ view_stop(void)
 	/* The map goes: nothing is left to do of it. */
 	_light_moved = false;
 	_ahead_count = 0;
+	chart_start(NULL);
+	_chart_on = false;
 	view_window_set(0, 0, 0, 0);
 	view_over_set(false, VIEW_HUD_NONE);
 	/* An empty list, and the ones before it are done with: the pictures' memory is free. */

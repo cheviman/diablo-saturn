@@ -34,7 +34,8 @@ Limits of the game (`logic/play.cpp`): 100 monsters a level (`MonstersMost`), ag
 | Saved game | 1,568 bytes in the console's internal memory |
 | Level 1 in the 4 MB cartridge | 4.7 MB as packed; what a level can't use is cut as it loads: 3,969,024 bytes in the first run; 88 KB of heap left with the Spanish texts |
 | Windows, drawn into the VDP1's memory | inventory 277 ms, character 236, spell book 132, quests 113 to 142, map 330, a shop 34 to 80, closing one about 17 |
-| The map, level 1 | 0.27 s to draw, so it moves in steps, and a sound effect can be cut by it |
+| The map over the game, in the fight on level 2 | of some 2,090 frames, 12 took three fields with it and 4 without it; the rest took two, which is 30 a second |
+| The map's page, level 1 | 0.27 s to draw, so it moves in steps, and a sound effect can be cut by it |
 
 ## The checks of the played game
 
@@ -52,7 +53,8 @@ Limits of the game (`logic/play.cpp`): 100 monsters a level (`MonstersMost`), ag
 | Title, saving, console off and on, CONTINUE | the save loads back the same | the hero of before, in town |
 | The start's notices: no cartridge, memory full, not formatted, damaged save | - | looked at; A goes on to the title, but without the cartridge it stays on the notice |
 | Options, in the title and in the pause | by pad, looked at | the same after the console off and on |
-| Spell book, telekinesis, gold, scrolls, sections, whom the pad points at and pause by the pad (`tests/play/actions.sh`, `drive-actions.sh`) | 51 checks | the same, and the three books' pictures |
+| Spell book, telekinesis, gold, scrolls, sections, whom the pad points at and pause by the pad (`tests/play/actions.sh`, `drive-actions.sh`) | 53 checks | the same, and the three books' pictures |
+| The map over the game (`tests/ui/chart_check.h`, `ui_pc`'s command `chart 120`) | town and both levels, a screen that goes round while the level is seen: dot by dot the original's, at its place | looked at: town, level 2, a walk, the inventory, the pause |
 | Talking to everybody in town, from every tile up to four steps away, with A and B, as the game begins and after the dungeon (`tests/play/talk.sh`) | 1,560 talks, and 152 from behind a wall or a fence | from five steps with B, and with A after the console was turned off and on (`drive-talk.sh`) |
 | Spanish | five recorded games, the same sums; every window and shop, a speech | title, notices, shop, windows and pause looked at |
 

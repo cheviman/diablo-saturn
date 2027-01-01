@@ -323,7 +323,7 @@ void PauseEnd()
 	platform_pad_plain(false);
 }
 
-/* The map is a page of the pause's and not, as the original's, over the game that goes on: every step of it is the whole window drawn again. */
+/* The map as a page of the pause's, where all of it can be looked at. Over the game that goes on it is MapOver's. */
 void MapActions()
 {
 	constexpr unsigned TicksAStep = 3;
@@ -411,6 +411,10 @@ void Actions()
 		PauseActions();
 		return;
 	}
+	if ((PadPressed & PLATFORM_PAD_START) != 0 && (PadHeld & PLATFORM_PAD_L) != 0) {
+		MapOver = !MapOver;
+		return;
+	}
 	if ((PadPressed & PLATFORM_PAD_START) != 0) {
 		PauseMode = 2;
 		PauseChoice = PauseContinue;
@@ -491,6 +495,7 @@ void Tick()
 } // namespace
 
 pause_choice PauseChoice;
+bool MapOver;
 
 int SectionNow()
 {

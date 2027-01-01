@@ -93,7 +93,7 @@ list(FILTER _play_art EXCLUDE REGEX "/(HERO|SCREEN)[.]")
 set(_picture_low .bss.*WitchItems* .bss.*SmithItems* .bss.*HealerItems* .bss.*PremiumItems* .bss.*TextLine* .bss.*PriorityBuffer*
 	.bss.*PackedPlayerBuffer* .bss.*sgRecvBuf* .bss.*GetOptions* .bss.*itemrecord* .bss.*AutomapView* .bss.*AutomapTypeTiles* .bss.*panelEntries*)
 saturn_add_disc(game
-	SOURCES ${_logic_sources} game/scene.cpp game/view.c game/art.c
+	SOURCES ${_logic_sources} game/scene.cpp game/view.c game/chart.c game/art.c
 	LIBRARIES layer2d
 	FILES data/disc/LOGIC.BIN ${_game_art}
 	IP_TITLE "DIABLO"
@@ -103,7 +103,7 @@ saturn_add_disc(game
 )
 logic_target(game)
 target_compile_definitions(game PRIVATE LOGIC_PICTURE)
-set_source_files_properties(game/view.c game/title.c game/still.c game/bitmap.c game/art.c game/sound.c PROPERTIES COMPILE_OPTIONS "-O2;-Wall;-Wextra")
+set_source_files_properties(game/view.c game/chart.c game/title.c game/still.c game/bitmap.c game/art.c game/sound.c PROPERTIES COMPILE_OPTIONS "-O2;-Wall;-Wextra")
 set_source_files_properties(game/scene.cpp PROPERTIES COMPILE_OPTIONS "-O2")
 # Only what a tick spends its time in.
 set(LOGIC_HOT "" CACHE STRING "How the files a tick spends its time in are compiled, such as -O2; empty, as the rest")
@@ -136,6 +136,8 @@ list(APPEND _play_cold .rodata.*plane_layer_set* .rodata.*plane_banks_set* .roda
 set(_play_asserts QUIET)
 if(PLAY_SAY OR PLAY_SOUND_SAY)
 	set(_play_asserts WORDS)
+	# These discs have no room for all of the map's code: what runs once a level, or only in a window, goes to the slow memory.
+	list(APPEND _play_cold .text.*ArrowDraw* .text.*chart_start* .text.*chart_init* .text.*ChartStart* .bss.*CursorSave*)
 endif()
 file(GLOB _play_sound CONFIGURE_DEPENDS data/disc/sound/*.SND data/disc/sound/SFX.BIN)
 # What goes in the package as it is: DevilutionX's tables, its translation and this port's words, and our splash. The rest is Blizzard's, made
@@ -152,11 +154,11 @@ foreach(_file ${_play_made})
 	list(APPEND _play_made_names ${_name})
 endforeach()
 # The disc's own header (IP.BIN): the version is of the form Vn.nnn there.
-set(PLAY_VERSION V1.000 CACHE STRING "The played disc's version")
-set(PLAY_DATE 20261231 CACHE STRING "The day of that version")
+set(PLAY_VERSION V1.001 CACHE STRING "The played disc's version")
+set(PLAY_DATE 20270101 CACHE STRING "The day of that version")
 saturn_add_disc(play
 	SOURCES ${_play_sources} logic/base.cpp logic/play.cpp logic/kept.cpp logic/choices.cpp logic/sounds.cpp game/sound.c logic/pad.cpp logic/store.cpp logic/noscreen.cpp logic/assets.cpp logic/language.cpp logic/inflate.cpp
-		logic/stubs.cpp logic/saturn.c game/scene.cpp game/view.c game/art.c game/title.c game/still.c game/bitmap.c ${_play_panels}
+		logic/stubs.cpp logic/saturn.c game/scene.cpp game/view.c game/chart.c game/art.c game/title.c game/still.c game/bitmap.c ${_play_panels}
 		$<$<BOOL:${PLAY_ACTIONS}>:tests/play/actions.cpp>
 	LIBRARIES layer2d bcl
 	ASSERTS ${_play_asserts}

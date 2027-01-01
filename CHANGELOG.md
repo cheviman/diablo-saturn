@@ -9,6 +9,7 @@ From RetroNimrods' testing on a real Saturn with a SAROO, the first time the gam
   direction changes the target, and the hero hits it where it used to walk round it (#9).
 - The people in town can be talked to from five steps away, with A or with B; the hero walks up to them (#10).
 - The character and the inventory can be open together: Z in the character's window (#12).
+- The map can stay over the game while you walk and fight, as in the original: L + START (#11).
 - A button let go of while a window is open no longer counts as held.
 
 ## 1.0-shareware (31-12-2026)

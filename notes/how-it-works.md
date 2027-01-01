@@ -17,6 +17,9 @@ logic alone, `logic/`), `game` (both) and `title` (the title screen by itself).
 - **Janus's liblayer2d** holds the floor's place in the VDP2 (`page_plane.h`), the VDP1's list with the window and the HUD as runs that stay in its
   memory (`draw_list.h`), the characters' pictures (`texture_cache.h`) and the title's letters (`text.h`). The program writes the dots and the
   names itself.
+- **The map over the game** (`game/chart.c`): NBG1, 16 colours, scrolled with the hero by two registers. The original draws its lines, a block of
+  32 x 32 dots at a time in the time a frame has to spare, and equal cells are kept once: 192 at the most of the 1,468 there is room for. Its colours
+  are where the darkest light's were, which is all black: a cell in the dark is a clear one. With a window open it goes under the sprites.
 - **Windows and HUD:** VDP1 sprites over the rest. The original's panel is made for a mouse, so there is none under the game.
 - **Life and mana** are the original's orbs, the demon's and the angel's, cut out of its panel (`tools/orbs.py`), at the sides with the spell and
   the belt between them. With a window open there are small ones: the HUD's plane is kept in parts, a sprite each, and only their places change.

@@ -37,6 +37,8 @@
 
 using namespace devilution;
 
+#include "chart_check.h"
+
 namespace {
 
 alignas(4) uint8_t WindowDots[UI_WIDTH * UI_WINDOW_H], BottomDots[UI_WIDTH * UI_HUD_H];
@@ -219,6 +221,8 @@ void Run(const Step &step)
 		MyPlayerIsDead = true;
 	} else if (command == "alive") {
 		MyPlayerIsDead = false;
+	} else if (command == "chart") {
+		ChartCheck(static_cast<unsigned>(n));
 	} else if (command == "pause") {
 		PauseMode = 2;
 	} else if (command == "anew") {

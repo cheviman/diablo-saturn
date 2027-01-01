@@ -26,7 +26,7 @@ sources() {
 	for name in $(sed -n 's/^\tMAIN="\(.*\)"$/\1/p' logic/pc.sh | sed 's/\${[A-Z]*:-\([^}]*\)}/\1/g') logic/assets.cpp logic/pc.cpp logic/language.cpp logic/inflate.cpp logic/stubs.cpp; do
 		case $name in logic/noscreen.cpp|logic/nopicture.cpp|logic/pcstats.cpp) ;; *) echo "$name" ;; esac
 	done
-	for name in "$OUT/gen/noscreen.cpp" "$OUT/gen/base.cpp" game/ui.cpp tests/ui/ui_pc.cpp; do echo "$name"; done
+	for name in "$OUT/gen/noscreen.cpp" "$OUT/gen/base.cpp" game/ui.cpp game/chart.c tests/ui/ui_pc.cpp; do echo "$name"; done
 }
 object() { echo "$1" | sed "s|^$OUT/||" | tr / _; }
 sources | sort -u |

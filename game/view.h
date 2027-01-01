@@ -3,9 +3,10 @@
  *    Description:  The game's picture at 640 x 448: the level as a plane of the VDP2 with its light in the cells' palettes, and what
  *                  stands on it as VDP1 sprites cut by the walls in front. It is told the level's tables and, each frame, what to
  *                  show and where; it knows nothing of the game.
- *    Version:      0.2.0
+ *    Version:      0.3.0
  *    Created:      26-12-2026
- *    Modified:     29-12-2026 (0.2.0: view_idle_memory)
+ *    Modified:     29-12-2026 (0.2.0: view_idle_memory);
+ *                  01-01-2027 (0.3.0: the chart)
  *    Author:       Sebastian Toyos
  */
 #pragma once
@@ -13,6 +14,7 @@
 #include <stdint.h>
 
 #include "art.h"
+#include "chart.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -128,6 +130,12 @@ extern void view_cut(const uint8_t *file);
 extern void view_cut_bar(uint32_t part, uint32_t whole);
 /* The map is seen with the next frame. Nothing if there was no picture. */
 extern void view_cut_end(void);
+/* The level's map over the view (chart.h), from its first frame on; it is drawn in the time that frames have to spare. */
+extern void view_chart_start(const chart_source_t *source);
+/* The hero's arrow for a direction, CHART_ARROW_WIDTH x CHART_ARROW_HEIGHT dots in the VDP1's memory. */
+extern uint8_t *view_arrow_dots(uint32_t direction);
+/* Whether the next frame shows it, and where: its dot `x`, `y`, where the hero is, at `at_x`, `at_y` of the screen, and the way he looks. */
+extern void view_chart_set(bool shown, int32_t x, int32_t y, int32_t at_x, int32_t at_y, uint32_t direction);
 /* The window over the view, a plane of 640 x VIEW_WINDOW_HEIGHT dots in the VDP1's memory where dot 0 is
  * clear, and the part of it that is shown: w = 0, none. */
 extern uint8_t *view_window_dots(void);

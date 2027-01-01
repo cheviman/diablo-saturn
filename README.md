@@ -85,6 +85,7 @@ These are the buttons as they come. OPTIONS changes all but the directions and S
 | R | swap the ready spell with the one before |
 | L, held | hit without taking a step |
 | L + R, L + Z, L + C | spell book, quests, spell to use |
+| L + START | the map over the game, on and off |
 | L / R, with a window open | previous / next section: inventory, character, spells, quests, map |
 | Z, in the character's window | the inventory beside it, both at once |
 | B, or Z in the inventory | close the window |

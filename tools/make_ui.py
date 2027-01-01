@@ -2,8 +2,9 @@
 # Description:  DevilutionX's files as the interface needs them, in patched-play/: py tools/make_ui.py, from the project's folder. Every
 #               change is under DIABLO_UI, so a build without the interface gets the files as they were. upstream/ stays as it is;
 #               the difference is also left in patches/ui.patch.
-# Version:      0.1.0
+# Version:      0.2.0
 # Created:      26-12-2026
+# Modified:     01-01-2027 (0.2.0: the map a block at a time for the plane over the game, game/chart.h)
 # Author:       Sebastian Toyos
 import os
 import re
@@ -252,6 +253,39 @@ inline void MapDot(const Surface &out, Point position, uint8_t color)
 """)
 head = "void DrawAutomapText(const Surface &out)\n{\n"
 text = once(text, head, head + "#ifdef DIABLO_UI\n	if (ui_window_top() >= 64)	/* its lines end above */\n		return;\n#endif\n")
+# The hero's arrow by itself: the console has it as a sprite.
+head = "void DrawAutomapPlr(const Surface &out, const Displacement &myPlayerOffset, const Player &player)\n{\n"
+at = text.index(head)
+before = text.rindex("/**", 0, at)	# its comment goes with it
+turn = text.index("	switch (player._pdir) {\n", at)
+end = text.index("\n}\n", turn) + 1
+arrow = text[turn:end].replace("player._pdir", "direction")
+text = (text[:before] + "#ifdef DIABLO_UI\nvoid ArrowDraw(const Surface &out, Point base, Direction direction, uint8_t playerColor)\n{\n" + arrow + "}\n#endif\n\n" +
+	text[before:turn] + "#ifdef DIABLO_UI\n	ArrowDraw(out, base, player._pdir, playerColor);\n#else\n" + text[turn:end] + "#endif\n" + text[end:])
+# And the map a block at a time, for a plane that the game goes on under. A big tile's lines end within Reach of its middle
+# (tests/ui/chart_check.h).
+text = before_end(text, """void AutomapBlockDraw(const Surface &out, Point corner)
+{
+	constexpr int ReachX = 24, ReachY = 24;
+	const int first = (corner.x - ReachX - CHART_TILE_X(0, 0)) >> 4, last = (corner.x + out.w() + ReachX - CHART_TILE_X(0, 0)) >> 4;
+	const int bottom = (corner.y + out.h() + ReachY - CHART_TILE_Y(0, 0)) >> 3;
+
+	for (int down = (corner.y - ReachY - CHART_TILE_Y(0, 0)) >> 3; down <= bottom; down++) {
+		for (int across = first + ((first ^ down) & 1); across <= last; across += 2) {
+			const Point map { (down + across) / 2, (down - across) / 2 };
+			/* The dirt at the edges is drawn by the row out of the map. */
+			if (map.x >= -1 && map.x < DMAXX && map.y >= -1 && map.y < DMAXY)
+				DrawAutomapTile(out, { (across << 4) + CHART_TILE_X(0, 0) - corner.x, (down << 3) + CHART_TILE_Y(0, 0) - corner.y }, map);
+		}
+	}
+}
+
+void AutomapArrowDraw(const Surface &out, Direction direction)
+{
+	ArrowDraw(out, { out.w() / 2, out.h() / 2 }, direction, GetPlayerMapColor(MyPlayer->getId()));
+}
+""")
+text = text.replace('#include "ui.h"\n', '#include "chart.h"\n#include "ui.h"\n', 1)
 put("automap.cpp", text)
 
 files_write("patched-play", "ui.patch", files)

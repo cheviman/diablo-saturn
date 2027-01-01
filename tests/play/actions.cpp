@@ -389,6 +389,16 @@ const Step Steps[] = {
 	{ 2, 0, nullptr, [] { Expect("goes back to it", !AutomapActive && PauseMode != 0); } },
 	{ 2, PLATFORM_PAD_START, nullptr, nullptr },
 	{ 2, 0, nullptr, [] { Expect("and START to the game", PauseMode == 0 && invflag); } },
+
+	/* The map over the game. */
+	{ 2, PLATFORM_PAD_Z, nullptr, nullptr },
+	{ 3, 0, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_L, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_L | PLATFORM_PAD_START, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("L and START put it over the game, which goes on", MapOver && SectionNow() == -1 && PauseMode == 0); } },
+	{ 2, PLATFORM_PAD_L, nullptr, nullptr },
+	{ 2, PLATFORM_PAD_L | PLATFORM_PAD_START, nullptr, nullptr },
+	{ 3, 0, nullptr, [] { Expect("and take it away", !MapOver && PauseMode == 0); } },
 };
 
 } // namespace

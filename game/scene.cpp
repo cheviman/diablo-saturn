@@ -3,9 +3,10 @@
  *    Description:  The game's state to the view: which picture each one that stands on the level has now, where, and in which light, as
  *                  DevilutionX's scrollrt.cpp draws it; and the clock, 20 ticks a second with as many frames between them as fit. It
  *                  reads the state and changes nothing of it: logic/main.cpp's sums are the PC's with the picture too.
- *    Version:      0.1.1
+ *    Version:      0.2.0
  *    Created:      26-12-2026
- *    Modified:     30-12-2026 (0.1.1: the walk between two ticks and the ticks go by one clock)
+ *    Modified:     30-12-2026 (0.1.1: the walk between two ticks and the ticks go by one clock);
+ *                  01-01-2027 (0.2.0: the map over the game)
  *    Author:       Sebastian Toyos
  *
  *    //? Not drawn: petrified monsters' colours and the golem. Both come by spells that the shareware's two levels don't give.
@@ -45,7 +46,15 @@
 #endif
 #include "view.h"
 #ifdef DIABLO_UI
+#include "automap.h"
+#include "pad.h"
 #include "ui.h"
+
+namespace devilution {
+/* patched-play/automap.cpp's (tools/make_ui.py). */
+extern void AutomapBlockDraw(const Surface &out, Point corner);
+extern void AutomapArrowDraw(const Surface &out, Direction direction);
+} // namespace devilution
 #endif
 
 namespace devilution {
@@ -237,6 +246,13 @@ void HeroAdd()
 #endif
 	CameraY = top + 16;
 	view_camera_set(CameraX, CameraY);
+#ifdef DIABLO_UI
+	/* The chart's scale is a quarter of the view's, and the town's big tiles begin 8 of the level's before a dungeon's. */
+	constexpr int TileMiddle = 4;	/* from the hero's place to the middle of its big tile, down */
+	const int edge = leveltype == DTYPE_TOWN ? 8 : 16;
+	view_chart_set(MapOver, CHART_TILE_X(0, 0) + (CameraX - CameraShift - 32 - view_left(0, 0)) / 4,
+	    CHART_TILE_Y(0, 0) + (CameraY - 16 - view_top(0, 0)) / 4 - edge * 8 - TileMiddle, 320 - CameraShift, 208, static_cast<uint32_t>(player._pdir));
+#endif
 	/* The hero's own light is always on it. */
 	ThingAdd(0, tile.x, tile.y, RankPlayer, left, top, &HeroArt, HeroAnimations[HeroGraphic(player)], static_cast<int>(player._pdir),
 	    player.AnimInfo.getFrameToUseForRendering(), view_lights());
@@ -496,6 +512,34 @@ void FrameStart()
 }
 
 #ifdef DIABLO_UI
+/* The map over the game, as the original draws it. */
+void ChartDraw(uint8_t *dots, int32_t left, int32_t top)
+{
+	SDL_Surface surface = {};
+	surface.w = surface.h = surface.pitch = CHART_BLOCK;
+	surface.pixels = dots;
+	AutomapBlockDraw(Surface(&surface, SDL_Rect { 0, 0, CHART_BLOCK, CHART_BLOCK }), { left, top });
+}
+
+uint16_t ChartState(uint32_t x, uint32_t y)
+{
+	return AutomapView[x][y] == 0 ? 0 : static_cast<uint16_t>(AutomapView[x][y] << 8 | dungeon[x][y]);
+}
+
+void ChartStart()
+{
+	static constexpr chart_source_t Source = { ChartDraw, ChartState };
+	for (uint32_t i = 0; i < CHART_ARROWS; i++) {
+		SDL_Surface surface = {};
+		surface.w = surface.pitch = CHART_ARROW_WIDTH;
+		surface.h = CHART_ARROW_HEIGHT;
+		surface.pixels = view_arrow_dots(i);
+		std::memset(surface.pixels, 0, CHART_ARROW_WIDTH * CHART_ARROW_HEIGHT);
+		AutomapArrowDraw(Surface(&surface, SDL_Rect { 0, 0, CHART_ARROW_WIDTH, CHART_ARROW_HEIGHT }), static_cast<Direction>(i));
+	}
+	view_chart_start(&Source);
+}
+
 /* What the HUD's plane shows, and the parts that changed go to it. */
 alignas(4) uint8_t HudDots[UI_WIDTH * UI_HUD_H];
 static_assert(UI_HUD_H == VIEW_HUD_HEIGHT && UI_TABS_H == VIEW_TABS_HEIGHT);
@@ -912,6 +956,7 @@ void logic_scene_start(void)
 #ifdef DIABLO_UI
 	ui_window_lost();
 	PanelsDraw(true);
+	ChartStart();
 #endif
 	/* The first frame draws the whole ring; the second is as any other. */
 	CorpsesFind();

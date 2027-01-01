@@ -563,17 +563,18 @@
  } // namespace devilution
 --- a/Source/automap.cpp
 +++ b/Source/automap.cpp
-@@ -4,6 +4,9 @@
+@@ -4,6 +4,10 @@
   * Implementation of the in-game map overlay.
   */
  #include "automap.h"
 +#ifdef DIABLO_UI
++#include "chart.h"
 +#include "ui.h"
 +#endif
  
  #include <algorithm>
  #include <cstdint>
-@@ -31,6 +34,32 @@
+@@ -31,6 +35,32 @@
  #endif
  
  namespace devilution {
@@ -606,7 +607,7 @@
  
  namespace {
  Point Automap;
-@@ -979,6 +1008,11 @@
+@@ -979,6 +1009,11 @@
   */
  void DrawAutomapTile(const Surface &out, Point center, Point map)
  {
@@ -618,7 +619,7 @@
  	uint8_t colorBright = MapColorsBright;
  	uint8_t colorDim = MapColorsDim;
  	const MapExplorationType explorationType = static_cast<MapExplorationType>(AutomapView[std::clamp(map.x, 0, DMAXX - 1)][std::clamp(map.y, 0, DMAXY - 1)]);
-@@ -1264,7 +1298,11 @@
+@@ -1264,7 +1299,11 @@
  	} else {
  		screen = {
  			gnScreenWidth / 2,
@@ -630,7 +631,90 @@
  		};
  	}
  	screen += AmOffset(AmWidthOffset::None, AmHeightOffset::HalfTileDown);
-@@ -1426,7 +1464,15 @@
+@@ -1335,6 +1374,64 @@
+ 	return PlayerMapColors[id];
+ }
+ 
++#ifdef DIABLO_UI
++void ArrowDraw(const Surface &out, Point base, Direction direction, uint8_t playerColor)
++{
++	switch (direction) {
++	case Direction::North: {
++		const Point point = base + AmOffset(AmWidthOffset::None, AmHeightOffset::FullTileUp);
++		DrawMapLineNS(out, point, AmLine(AmLineLength::DoubleTile), playerColor);
++		DrawMapLineSteepNE(out, point + AmOffset(AmWidthOffset::EighthTileLeft, AmHeightOffset::HalfTileDown), AmLine(AmLineLength::HalfTile), playerColor);
++		DrawMapLineSteepNW(out, point + AmOffset(AmWidthOffset::EighthTileRight, AmHeightOffset::HalfTileDown), AmLine(AmLineLength::HalfTile), playerColor);
++	} break;
++	case Direction::NorthEast: {
++		const Point point = base + AmOffset(AmWidthOffset::HalfTileRight, AmHeightOffset::HalfTileUp);
++		DrawMapLineWE(out, point + AmOffset(AmWidthOffset::QuarterTileLeft, AmHeightOffset::None), AmLine(AmLineLength::FullTile), playerColor);
++		DrawMapLineNE(out, point + AmOffset(AmWidthOffset::HalfTileLeft, AmHeightOffset::HalfTileDown), AmLine(AmLineLength::FullTile), playerColor);
++		DrawMapLineSteepSW(out, point, AmLine(AmLineLength::HalfTile), playerColor);
++	} break;
++	case Direction::East: {
++		const Point point = base + AmOffset(AmWidthOffset::HalfTileRight, AmHeightOffset::None);
++		DrawMapLineNW(out, point, AmLine(AmLineLength::HalfTile), playerColor);
++		DrawMapLineWE(out, point + AmOffset(AmWidthOffset::HalfTileLeft, AmHeightOffset::None), AmLine(AmLineLength::DoubleTile), playerColor);
++		DrawMapLineSW(out, point, AmLine(AmLineLength::HalfTile), playerColor);
++	} break;
++	case Direction::SouthEast: {
++		const Point point = base + AmOffset(AmWidthOffset::HalfTileRight, AmHeightOffset::HalfTileDown);
++		DrawMapLineSteepNW(out, point, AmLine(AmLineLength::HalfTile), playerColor);
++		DrawMapLineSE(out, point + AmOffset(AmWidthOffset::HalfTileLeft, AmHeightOffset::HalfTileUp), AmLine(AmLineLength::FullTile), playerColor);
++		DrawMapLineWE(out, point + AmOffset(AmWidthOffset::QuarterTileLeft, AmHeightOffset::None) + Displacement { -1, 0 }, AmLine(AmLineLength::FullTile) + 1, playerColor);
++	} break;
++	case Direction::South: {
++		const Point point = base + AmOffset(AmWidthOffset::None, AmHeightOffset::FullTileDown);
++		DrawMapLineNS(out, point + AmOffset(AmWidthOffset::None, AmHeightOffset::FullTileUp), AmLine(AmLineLength::DoubleTile), playerColor);
++		DrawMapLineSteepSW(out, point + AmOffset(AmWidthOffset::EighthTileRight, AmHeightOffset::HalfTileUp), AmLine(AmLineLength::HalfTile), playerColor);
++		DrawMapLineSteepSE(out, point + AmOffset(AmWidthOffset::EighthTileLeft, AmHeightOffset::HalfTileUp), AmLine(AmLineLength::HalfTile), playerColor);
++	} break;
++	case Direction::SouthWest: {
++		const Point point = base + AmOffset(AmWidthOffset::HalfTileLeft, AmHeightOffset::HalfTileDown);
++		DrawMapLineSteepNE(out, point, AmLine(AmLineLength::HalfTile), playerColor);
++		DrawMapLineSW(out, point + AmOffset(AmWidthOffset::HalfTileRight, AmHeightOffset::HalfTileUp), AmLine(AmLineLength::FullTile), playerColor);
++		DrawMapLineWE(out, point, AmLine(AmLineLength::FullTile) + 1, playerColor);
++	} break;
++	case Direction::West: {
++		const Point point = base + AmOffset(AmWidthOffset::HalfTileLeft, AmHeightOffset::None);
++		DrawMapLineNE(out, point, AmLine(AmLineLength::HalfTile), playerColor);
++		DrawMapLineWE(out, point, AmLine(AmLineLength::DoubleTile) + 1, playerColor);
++		DrawMapLineSE(out, point, AmLine(AmLineLength::HalfTile), playerColor);
++	} break;
++	case Direction::NorthWest: {
++		const Point point = base + AmOffset(AmWidthOffset::HalfTileLeft, AmHeightOffset::HalfTileUp);
++		DrawMapLineNW(out, point + AmOffset(AmWidthOffset::HalfTileRight, AmHeightOffset::HalfTileDown), AmLine(AmLineLength::FullTile), playerColor);
++		DrawMapLineWE(out, point, AmLine(AmLineLength::FullTile) + 1, playerColor);
++		DrawMapLineSteepSE(out, point, AmLine(AmLineLength::HalfTile), playerColor);
++	} break;
++	case Direction::NoDirection:
++		break;
++	}
++}
++#endif
++
+ /**
+  * @brief Renders an arrow on the automap, centered on and facing the direction of the player.
+  */
+@@ -1367,6 +1464,9 @@
+ 			base.x += gnScreenWidth / 4;
+ 	}
+ 
++#ifdef DIABLO_UI
++	ArrowDraw(out, base, player._pdir, playerColor);
++#else
+ 	switch (player._pdir) {
+ 	case Direction::North: {
+ 		const Point point = base + AmOffset(AmWidthOffset::None, AmHeightOffset::FullTileUp);
+@@ -1419,6 +1519,7 @@
+ 	case Direction::NoDirection:
+ 		break;
+ 	}
++#endif
+ }
+ 
+ /**
+@@ -1426,7 +1527,15 @@
   */
  void DrawAutomapText(const Surface &out)
  {
@@ -646,3 +730,31 @@
  
  	auto advanceLine = [&](int numLines = 1) {
  		linePosition.y += 15 * numLines;
+@@ -1961,4 +2070,27 @@
+ 	AutomapOffset = { 0, 0 };
+ }
+ 
++#ifdef DIABLO_UI
++void AutomapBlockDraw(const Surface &out, Point corner)
++{
++	constexpr int ReachX = 24, ReachY = 24;
++	const int first = (corner.x - ReachX - CHART_TILE_X(0, 0)) >> 4, last = (corner.x + out.w() + ReachX - CHART_TILE_X(0, 0)) >> 4;
++	const int bottom = (corner.y + out.h() + ReachY - CHART_TILE_Y(0, 0)) >> 3;
++
++	for (int down = (corner.y - ReachY - CHART_TILE_Y(0, 0)) >> 3; down <= bottom; down++) {
++		for (int across = first + ((first ^ down) & 1); across <= last; across += 2) {
++			const Point map { (down + across) / 2, (down - across) / 2 };
++			/* The dirt at the edges is drawn by the row out of the map. */
++			if (map.x >= -1 && map.x < DMAXX && map.y >= -1 && map.y < DMAXY)
++				DrawAutomapTile(out, { (across << 4) + CHART_TILE_X(0, 0) - corner.x, (down << 3) + CHART_TILE_Y(0, 0) - corner.y }, map);
++		}
++	}
++}
++
++void AutomapArrowDraw(const Surface &out, Direction direction)
++{
++	ArrowDraw(out, { out.w() / 2, out.h() / 2 }, direction, GetPlayerMapColor(MyPlayer->getId()));
++}
++#endif
++
+ } // namespace devilution

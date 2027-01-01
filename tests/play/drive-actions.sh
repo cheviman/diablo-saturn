@@ -9,6 +9,6 @@
 # Author:       Sebastian Toyos
 mkdir -p out/drive
 B=${B:-build-actions} py -3.14t -u tools/drive.py - actions r1750 t:S k7 s:a01 k25 s:a02 k34 s:a03 k47 s:a04 k79 s:a05 k84 s:a06 k90 s:a07 k108 s:a08 k122 s:a09 k150 s:a10 \
- k172 s:a11 k204 s:a12 k209 s:a13 k214 s:a14 k231 s:a15 k236 s:a16 k276 s:a17 k306 s:a18 k360 s:a19 k560 s:a20 k740 s:a21 k800 r20 s:a22 > out/drive/actions.log 2>&1
+ k172 s:a11 k204 s:a12 k209 s:a13 k214 s:a14 k231 s:a15 k236 s:a16 k276 s:a17 k306 s:a18 k360 s:a19 k560 s:a20 k740 s:a21 k825 r20 s:a22 > out/drive/actions.log 2>&1
 grep -E "^(FAILED|PASSED|BAD)" out/drive/actions.txt
 [ "$(grep -c '^PASSED' out/drive/actions.txt)" = 1 ]

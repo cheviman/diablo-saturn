@@ -55,6 +55,7 @@ OWN = {
 	"Inventory": "Inventario", "Character": "Personaje", "Spells": "Hechizos", "Quests": "Misiones", "Map": "Mapa",
 	"%c: take  %c: use  %c: close": "%c: tomar  %c: usar  %c: cerrar", "%c: ready  %c: close": "%c: preparar  %c: cerrar",
 	"%c: add  %c: inventory  %c: close": "%c: sumar  %c: inventario  %c: cerrar", "%c: inventory  %c: close": "%c: inventario  %c: cerrar", "%c: read  %c: close": "%c: leer  %c: cerrar", "%c: close": "%c: cerrar",
+	"%c + START: over the game  %c: close": "%c + START: sobre el juego  %c: cerrar",
 	"Press START to restart in town.": "Presiona START para volver al pueblo.", "Hero": "Héroe",
 	"fires quick arrows": "dispara flechas rápidas", "fires fast arrows": "dispara flechas veloces",
 }
