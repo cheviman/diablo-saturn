@@ -3,8 +3,9 @@
  *    Description:  What the pad has to be able to do, done with its buttons alone in the PC's game (tests/play/actions.sh): the spell book's
  *                  spells, telekinesis, gold, the scrolls that need a monster, the sections and the pause. It takes logic/bot.cpp's place, puts the things there, and
  *                  looks at what became of them. A disc built with PLAY_ACTIONS=ON plays the same (tests/play/drive-actions.sh).
- *    Version:      0.1.0
+ *    Version:      0.2.0
  *    Created:      28-12-2026
+ *    Modified:     01-01-2027 (0.2.0: the blow that looks for nobody)
  *    Author:       Sebastian Toyos
  */
 #include <cstdint>
@@ -222,6 +223,7 @@ void AimPut(int near, int far)
 }
 
 int Before, Mana;
+int Blows;	/* the times the hero has begun one */
 Point Was;
 constexpr uint32_t Book = PLATFORM_PAD_L | PLATFORM_PAD_R;
 
@@ -230,6 +232,7 @@ const Step Steps[] = {
 		 MonstersClear();
 		 /* On in the disc and off on the PC, whose games are from before the helps. */
 		 GetOptions().Gameplay.autoGoldPickup.SetValue(false);
+		 TargetSought = true;
 		 FloorClear();
 		 for (const SpellID spell : { SpellID::Firebolt, SpellID::Healing, SpellID::Telekinesis }) {
 			 MyPlayer->_pMemSpells |= GetSpellBitmask(spell);
@@ -355,6 +358,22 @@ const Step Steps[] = {
 	{ 20, 0, nullptr, nullptr },
 	{ 3, AimAhead, [] { AimPut(-2, 0); }, [] { Expect("with nobody that way, the nearest", pcursmonst == AimNear); } },
 	{ 4, 0, [] { MonstersClear(); }, [] { Expect("and with nobody at all, nobody", pcursmonst == -1); } },
+
+	/* With no target looked for: A is a blow, and the hero goes to nobody. */
+	{ 2, 0, [] { AimBegin(); TargetSought = false; MyPlayer->_pRSpell = SpellID::Invalid; AimPut(-1, 3); }, [] { Expect("without the search, who is behind or far isn't taken", pcursmonst == -1); } },
+	{ 60, PLATFORM_PAD_A, nullptr, [] { Expect("the blow is to the air, with no step", MyPlayer->position.tile == AimFrom && MyPlayer->_pdir == AimWay && !AimHurt(AimNear) && !AimHurt(AimFar)); } },
+	{ 60, AimBack | AimWalks | PLATFORM_PAD_A, nullptr, [] { Expect("and the cross turns it to the one that is there", AimHurt(AimNear) && MyPlayer->position.tile == AimFrom); } },
+	{ 20, 0, nullptr, nullptr },
+	{ 2, 0, [] { AimBegin(); AimPut(1, 0); }, [] { Expect("who is ahead is the one shown", pcursmonst == AimNear); } },
+	{ 2, PLATFORM_PAD_A, [] { Blows = 0; }, nullptr },
+	{ 20, 0, nullptr, [] { Expect("a press is one blow", Blows == 1); } },
+	{ 100, PLATFORM_PAD_A, [] { Blows = 0; }, [] { Expect("and held it goes on", Blows >= 4 && AimHurt(AimNear)); } },
+	{ 20, 0, nullptr, nullptr },
+	/* Pressed in the middle of a step, which goes on with the cross held: the blow isn't lost. */
+	{ 3, AimAhead | AimWalks, [] { AimBegin(); AimPut(0, 0); Blows = 0; }, nullptr },
+	{ 2, AimAhead | AimWalks | PLATFORM_PAD_A, nullptr, nullptr },
+	{ 24, AimAhead | AimWalks, nullptr, [] { Expect("a blow pressed while walking is given", Blows == 1); } },
+	{ 20, 0, nullptr, [] { Expect("and the walk goes on", MyPlayer->position.tile != AimFrom); AimBegin(); TargetSought = true; } },
 	/* The button is let go of while a window is open. */
 	{ 2, PLATFORM_PAD_A, nullptr, nullptr },
 	{ 2, PLATFORM_PAD_A | PLATFORM_PAD_Z, nullptr, nullptr },
@@ -411,6 +430,14 @@ uint32_t bot_pad(uint32_t)
 {
 	static size_t at;
 	static uint32_t ticks;
+	static PLR_MODE mode = PM_STAND;
+	static int8_t frame;
+
+	/* One after another has no tick in between: it is the picture's number that goes back. */
+	if (MyPlayer->_pmode == PM_ATTACK && (mode != PM_ATTACK || MyPlayer->AnimInfo.currentFrame < frame))
+		Blows++;
+	mode = MyPlayer->_pmode;
+	frame = MyPlayer->AnimInfo.currentFrame;
 
 	/* They wake up by themselves, as no stone curse is on them, and would walk: one that stands and has just begun to wait doesn't. */
 	if (ActiveMonsterCount > 0) {

@@ -163,12 +163,43 @@ void TargetFresh()
 	FindActor();
 }
 
+/* The button that attacks is a blow and is held: nobody is looked for (logic/pad.h's TargetSought). */
+bool BlowHeld;
+
+/* One blow, or arrow, to where the pad points or the hero faces. Who only talks is talked to: a blow does nothing to them. */
+void BlowGo()
+{
+	const Player &me = *MyPlayer;
+	const Point to = me.position.future + TargetAimGet().direction;
+	const int monster = BlowFinds();
+
+	if (monster != -1 && CanTalkToMonst(Monsters[monster]) && me.position.future.WalkingDistance(Monsters[monster].position.future) <= 1) {
+		BlowHeld = false;
+		NetSendCmdParam1(true, CMD_ATTACKID, monster);
+		return;
+	}
+	NetSendCmdLoc(MyPlayerId, true, me.UsesRangedWeapon() ? CMD_RATTACKXY : CMD_SATTACKXY, to);
+}
+
+/* The button held gives one after another, and the step that the cross asks for doesn't take the place of any: true, there is one. */
+bool BlowGoes()
+{
+	Player &me = *MyPlayer;
+
+	if (TargetSought || leveltype == DTYPE_TOWN)
+		return false;
+	BlowHeld = BlowHeld && ControllerActionHeld == GameActionType_PRIMARY_ACTION;
+	if (BlowHeld && me.destAction == ACTION_NONE && !me._pInvincible && me.CanChangeAction())
+		BlowGo();
+	return BlowHeld || IsAnyOf(me.destAction, ACTION_ATTACK, ACTION_RATTACK);
+}
+
 bool IsStandingGround()
 {
 """)
 
 # The step that the cross asks for took the place of the blow, every tick: with the cross held towards a monster the hero walked round it.
-pad = once(pad, "	if (PadMenuNavigatorActive || PadHotspellMenuActive || InGameMenu())\n		return;\n\n	if (GetLeftStickOrDPadGameUIHandler() == nullptr) {\n", "	if (PadMenuNavigatorActive || PadHotspellMenuActive || InGameMenu())\n		return;\n	if (TargetGoes())\n		return;\n\n	if (GetLeftStickOrDPadGameUIHandler() == nullptr) {\n")
+pad = once(pad, "	if (PadMenuNavigatorActive || PadHotspellMenuActive || InGameMenu())\n		return;\n\n	if (GetLeftStickOrDPadGameUIHandler() == nullptr) {\n", "	if (PadMenuNavigatorActive || PadHotspellMenuActive || InGameMenu())\n		return;\n	if (TargetGoes() || BlowGoes())\n		return;\n\n	if (GetLeftStickOrDPadGameUIHandler() == nullptr) {\n")
 
 # The people: the original took them from two steps, the last of its list first. Here the hero goes up to who is pointed at, or to the nearest,
 # and the button that uses things talks too (https://github.com/cheviman/diablo-saturn/issues/10).
@@ -176,7 +207,7 @@ first = pad.index("void CheckTownersNearby()\n{")
 last = pad.index("bool HasRangedSpell()\n{")
 pad = pad[:first] + pad[last:]
 towners_near = text_get("logic/fast/towners_near.inc") + "\n"
-pad = once(pad, "void CheckMonstersNearby()\n{\n", towners_near + "void CheckMonstersNearby()\n{\n")
+pad = once(pad, "void CheckMonstersNearby()\n{\n", towners_near + "void CheckMonstersNearby()\n{\n	if (!TargetSought && !HasRangedSpell()) {\n		pcursmonst = BlowFinds();\n		return;\n	}\n")
 pad = once(pad, "	if (pcursitem != -1) {\n		NetSendCmdLocParam1(true, CMD_GOTOAGETITEM, cursPosition, pcursitem);\n	} else if (ObjectUnderCursor != nullptr) {\n		NetSendCmdLoc(MyPlayerId, true, CMD_OPOBJXY, cursPosition);\n",
 	"	if (pcursitem != -1) {\n		NetSendCmdLocParam1(true, CMD_GOTOAGETITEM, cursPosition, pcursitem);\n	} else if (leveltype == DTYPE_TOWN && pcursmonst != -1) {\n		Interact();\n	} else if (ObjectUnderCursor != nullptr) {\n		NetSendCmdLoc(MyPlayerId, true, CMD_OPOBJXY, cursPosition);\n")
 
@@ -184,7 +215,7 @@ pad = once(pad, "	if (pcursitem != -1) {\n		NetSendCmdLocParam1(true, CMD_GOTOAG
 # and A makes it the ready one.
 pad = once(pad, "		if ((gbIsHellfire && SpellbookTab < 4) || (!gbIsHellfire && SpellbookTab < 3))\n			SpellbookTab++;\n	}\n",
 	"		if ((gbIsHellfire && SpellbookTab < 4) || (!gbIsHellfire && SpellbookTab < 3))\n			SpellbookTab++;\n	}\n	SpellBookLineMove(dir.y == AxisDirectionY_UP ? -1 : dir.y == AxisDirectionY_DOWN ? 1 : 0);\n")
-pad = once(pad, "			ReleaseChrBtns(false);\n		return;\n	}\n\n	Interact();\n", "			ReleaseChrBtns(false);\n		return;\n	}\n	if (SpellbookFlag) {\n		SpellBookTake();\n		return;\n	}\n\n	TargetFresh();\n	Interact();\n")
+pad = once(pad, "			ReleaseChrBtns(false);\n		return;\n	}\n\n	Interact();\n", "			ReleaseChrBtns(false);\n		return;\n	}\n	if (SpellbookFlag) {\n		SpellBookTake();\n		return;\n	}\n\n	if (!TargetSought && leveltype != DTYPE_TOWN) {\n		BlowHeld = true;\n		BlowGo();\n		return;\n	}\n	TargetFresh();\n	Interact();\n")
 
 # Telekinesis gave the mouse a cursor and waited. Here it takes what is the nearest: an item or an object first, for a monster can be hit.
 pad = once(pad, "bool SpellHasActorTarget()\n{\n", """/* What telekinesis would be for, as if the mouse were on it; false, there is nothing. */

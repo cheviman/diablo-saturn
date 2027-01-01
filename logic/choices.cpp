@@ -4,8 +4,9 @@
  *                  it and a recorded one plays the same whatever the player has chosen. Each action has always one button: the one that
  *                  takes it gives its own to the one that had it. They are kept in a file of their own, of one block, which a new game
  *                  doesn't erase.
- *    Version:      0.1.0
+ *    Version:      0.2.0
  *    Created:      27-12-2026
+ *    Modified:     01-01-2027 (0.2.0: the target that is looked for)
  *    Author:       Sebastian Toyos
  */
 #include "choices.h"
@@ -16,6 +17,7 @@
 
 #include "language.h"
 #include "options.h"
+#include "pad.h"
 #include "platform.h"
 #include "sounds.h"
 
@@ -40,7 +42,7 @@ struct Choices {
 	uint32_t magic, sum;
 	uint8_t music, effects;
 	uint8_t language;	/* Language, or 0: the console's own */
-	uint8_t helps_off;	/* choices.h's bits; the files of before have 0 here, and get them */
+	uint8_t helps_changed;	/* choices.h's bits, the ones that aren't as they are at first: 0 in the files of before each one */
 	uint8_t reserved[4];
 	uint8_t actions[Buttons];	/* by button */
 
@@ -52,7 +54,7 @@ enum Language : uint8_t { LanguageConsole, LanguageEnglish, LanguageSpanish };
 
 constexpr Choices First = { Magic, 0, SoundsMusicFirst, SoundsEffectsFirst, LanguageConsole, 0, {}, { 0, 1, 2, 3, 4, 5, 6, 7 } };
 
-enum Main : uint8_t { MainLanguage, MainMusic, MainEffects, MainGold, MainBelt, MainControls, MainBack, MainRows };
+enum Main : uint8_t { MainLanguage, MainMusic, MainEffects, MainTarget, MainGold, MainBelt, MainControls, MainBack, MainRows };
 enum : uint8_t { ControlsFirst = Buttons, ControlsBack, ControlsRows };
 static_assert(ControlsRows <= OPTIONS_ROWS && MainRows <= OPTIONS_ROWS);
 
@@ -81,14 +83,20 @@ bool IsWhole(const Choices &choices)
 	    && choices.language <= LanguageSpanish && seen == (1u << Buttons) - 1;
 }
 
+/* The help that a line is about, or 0. */
+uint8_t HelpOf(unsigned line) { return line == MainTarget ? HELP_TARGET : line == MainGold ? HELP_GOLD : line == MainBelt ? HELP_BELT : 0; }
+
+bool HelpIs(uint8_t help) { return ((Now.helps_changed ^ HELPS_OFF_FIRST) & help) == 0; }
+
 bool SpanishWanted() { return Now.language == LanguageConsole ? platform_spanish() : Now.language == LanguageSpanish; }
 
 void Apply()
 {
 	SoundsVolumes(Now.music, Now.effects);
 	platform_pad_map(Now.actions);
-	GetOptions().Gameplay.autoGoldPickup.SetValue((Now.helps_off & HELP_GOLD) == 0);
-	GetOptions().Gameplay.autoRefillBelt.SetValue((Now.helps_off & HELP_BELT) == 0);
+	GetOptions().Gameplay.autoGoldPickup.SetValue(HelpIs(HELP_GOLD));
+	GetOptions().Gameplay.autoRefillBelt.SetValue(HelpIs(HELP_BELT));
+	TargetSought = HelpIs(HELP_TARGET);
 }
 
 void Keep()
@@ -120,8 +128,8 @@ void Change(int step)
 		Now.language = language_spanish() ? LanguageEnglish : LanguageSpanish;
 		language_spanish_set(SpanishWanted());
 		return;
-	} else if (Chosen == MainGold || Chosen == MainBelt) {
-		Now.helps_off ^= Chosen == MainGold ? HELP_GOLD : HELP_BELT;
+	} else if (HelpOf(Chosen) != 0) {
+		Now.helps_changed ^= HelpOf(Chosen);
 	} else if (Chosen == MainMusic || Chosen == MainEffects) {
 		uint8_t &volume = Chosen == MainMusic ? Now.music : Now.effects;
 		const int next = volume + step;
@@ -154,7 +162,7 @@ void Choose()
 			Chosen = 0;
 		} else if (Chosen == MainBack) {
 			Back();
-		} else if (Chosen == MainLanguage || Chosen == MainGold || Chosen == MainBelt) {
+		} else if (Chosen == MainLanguage || HelpOf(Chosen) != 0) {
 			Change(1);
 		}
 	} else if (Chosen == ControlsFirst) {
@@ -182,8 +190,9 @@ void PageMake()
 		Page.rows[MainLanguage] = { text("Language"), LanguageNames[language_spanish() ? 1 : 0] };
 		Page.rows[MainMusic] = { text("Music volume"), Numbers[Now.music] };
 		Page.rows[MainEffects] = { text("Effects volume"), Numbers[Now.effects] };
-		Page.rows[MainGold] = { text("Pick up gold by itself"), text((Now.helps_off & HELP_GOLD) == 0 ? "Yes" : "No") };
-		Page.rows[MainBelt] = { text("Refill the belt"), text((Now.helps_off & HELP_BELT) == 0 ? "Yes" : "No") };
+		Page.rows[MainTarget] = { text("Find the target by itself"), text(HelpIs(HELP_TARGET) ? "Yes" : "No") };
+		Page.rows[MainGold] = { text("Pick up gold by itself"), text(HelpIs(HELP_GOLD) ? "Yes" : "No") };
+		Page.rows[MainBelt] = { text("Refill the belt"), text(HelpIs(HELP_BELT) ? "Yes" : "No") };
 		Page.rows[MainControls] = { text("Controls"), nullptr };
 		Page.rows[MainBack] = { text("Back"), nullptr };
 	}
@@ -203,7 +212,7 @@ extern "C" bool options_read(void)
 	Read = true;
 	if (platform_save_read(FileName, &read, sizeof(read)) == PLATFORM_SAVE_OK && IsWhole(read))
 		Now = read;
-	Now.helps_off = platform_helps_off(Now.helps_off);
+	Now.helps_changed = platform_helps_off(Now.helps_changed ^ HELPS_OFF_FIRST) ^ HELPS_OFF_FIRST;
 	Now.sum = SumOf(Now);
 	Kept = Now;
 	return SpanishWanted();

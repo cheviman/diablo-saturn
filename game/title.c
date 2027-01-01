@@ -3,13 +3,14 @@
  *    Description:  title.h's work. The picture is bitmap.h's bit map. The logo, the words and the
  *                  pentagrams are VDP1 sprites over it, so that the logo's frames change between fields and never tear: its 15
  *                  frames are unpacked into the cartridge at the start, and each is copied by the SCU's DMA into the one of two
- *                  places in the VDP1's memory that no list is drawing from. In double-density interlace the VDP1 draws its list
- *                  again every field (vdp1.h, vdp1_sync_draw_wait()). The data is tools/packtitle.py's TITLE.BIN.
+ *                  places in the VDP1's memory that no list is drawing from, in parts, each once the field's drawing has ended.
+ *                  In double-density interlace the VDP1 draws its list again every field (vdp1.h, vdp1_sync_draw_wait()). The data is
+ *                  tools/packtitle.py's TITLE.BIN.
  *                  The options are lines of text in Janus's text.h, a sprite each letter, over the picture made dark by the VDP2's
  *                  colour offset.
- *    Version:      0.2.0
+ *    Version:      0.3.0
  *    Created:      26-12-2026
- *    Modified:     29-12-2026 (0.2.0: on Janus's list, sprite memory and text)
+ *    Modified:     29-12-2026 (0.2.0: on Janus's list, sprite memory and text), 01-01-2027 (0.3.0: the logo's copy in parts)
  *    Author:       Sebastian Toyos
  */
 #include <stdio.h>
@@ -51,6 +52,13 @@
 
 /* Fields: the original's logo moves every 60 ms (DiabloUI's UiImageAnimatedClx), 4 fields are 67. */
 #define LOGO_FIELDS		4
+/* A frame's copy goes in parts, one a field. Writes go before the VDP1's reads (ST-013-R3, glossary, "access"), and a console takes 15.8 to
+ * 17.7 cycles for a long word from the cartridge (srg320's captures, saturn-chevoz docs/srg320-captures.md): the whole frame, 119,232 bytes, is
+ * 18 ms, longer than a field, and the list that had to be drawn in it wasn't (https://github.com/cheviman/diablo-saturn/issues/15). */
+#define LOGO_PARTS		4
+/* A part's lines, as vdp1_sync_draw_wait() counts them, in command tables of 32 bytes and 16 a line: 512 bytes, where that copy makes about
+ * 410. So it is told of a third more than there is. */
+#define LOGO_PART_TABLES(size)	((((size) * 4) / 3) / 32)
 #define FADE_IN_FIELDS		32
 #define FADE_OUT_FIELDS		20
 
@@ -238,6 +246,24 @@ _logo_copy(title_t *title, uint32_t frame, uint32_t place)
 	scu_dma_transfer_wait(level);
 }
 
+/* The next part, in what is left of the field once the list has been drawn; false, not enough is, and it waits for another one. */
+static bool
+_logo_part_copy(title_t *title, uint32_t frame, uint32_t place, uint32_t part)
+{
+	const uint32_t size = ((title->frame_size / LOGO_PARTS) + 3) & ~3U, at = part * size;
+	const uint32_t left = title->frame_size - at, bytes = (left < size) ? left : size;
+
+	if (!vdp1_sync_draw_wait((uint16_t)LOGO_PART_TABLES(bytes))) {
+		return false;
+	}
+
+	const scu_dma_level_t level = scu_dma_level_unused_get();
+
+	scu_dma_transfer(level, (void *)(title->places[place] + at), title->logo + (frame * title->frame_size) + at, bytes);
+	scu_dma_transfer_wait(level);
+	return true;
+}
+
 static void
 _named_add(const title_t *title, uint32_t n, int32_t x, int32_t y)
 {
@@ -353,6 +379,8 @@ _options_run(title_t *title, const title_hooks_t *hooks, uint32_t *before)
 	bitmap_fields_wait(2);
 	vdp2_scrn_coff_rgb_set(VDP2_SCRN_COFF_B, &dim);
 	vdp2_scrn_coff_set(VDP2_SCRN_NBG0, VDP2_SCRN_COFF_B);
+	/* The lines aren't seen before the picture is dark. */
+	bitmap_fields_wait(1);
 	_options_show(title, hooks->page(), spin);
 
 	while (true) {
@@ -420,7 +448,7 @@ title_run(bool kept, uint8_t *room, uint32_t size, const title_hooks_t *hooks)
 	}
 
 	const uint32_t first = kept ? SPRITE_CONTINUE : SPRITE_NEW_GAME, last = (hooks != NULL) ? SPRITE_OPTIONS : SPRITE_NEW_GAME;
-	uint32_t choice = first, place = 0, frame = 0, spin = 0, fields = 0, leaving = 0;
+	uint32_t choice = first, place = 0, frame = 0, part = 0, spin = 0, fields = 0, leaving = 0;
 	/* A button that is down when the title comes up chooses nothing. */
 	uint32_t before = 0xFFFF;
 
@@ -476,11 +504,15 @@ title_run(bool kept, uint8_t *room, uint32_t size, const title_hooks_t *hooks)
 			}
 		}
 
-		if ((fields % LOGO_FIELDS) == 0) {
-			/* Into the place the list isn't drawing from, which then takes its turn. */
+		/* Into the place the list isn't drawing from, which then takes its turn. */
+		if ((part < LOGO_PARTS) && _logo_part_copy(&title, (frame + 1) % LOGO_FRAMES, place ^ 1, part)) {
+			part++;
+		}
+		if ((fields >= LOGO_FIELDS) && (part == LOGO_PARTS)) {
 			frame = (frame + 1) % LOGO_FRAMES;
 			place ^= 1;
-			_logo_copy(&title, frame, place);
+			part = 0;
+			fields = 0;
 			spin = (spin + 1) % FOCUS_FRAMES;
 			changed = true;
 		}

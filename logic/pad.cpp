@@ -1,8 +1,9 @@
 /**
  *    Name:         pad.cpp
  *    Description:  DevilutionX's controllers (controls/controller.cpp and controller_motion.cpp) with the Saturn's pad for the only one.
- *    Version:      0.1.0
+ *    Version:      0.1.1
  *    Created:      26-12-2026
+ *    Modified:     01-01-2027 (0.1.1: TargetSought)
  *    Author:       Sebastian Toyos
  */
 #include "pad.h"
@@ -21,6 +22,8 @@ bool SimulatingMouseWithPadmapper;
 float leftStickXUnscaled, leftStickYUnscaled, rightStickXUnscaled, rightStickYUnscaled;
 float leftStickX, leftStickY, rightStickX, rightStickY;
 bool leftStickNeedsScaling, rightStickNeedsScaling;
+
+bool TargetSought;
 
 bool PadStandGround() { return (PadHeld & PLATFORM_PAD_L) != 0; }
 

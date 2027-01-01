@@ -66,9 +66,10 @@ save is 0.1 to 0.95 ms a frame, 10 frames were late against 12, and they take 6 
 | Title, saving, console off and on, CONTINUE | the save loads back the same | the hero of before, in town |
 | The start's notices: no cartridge, memory full, not formatted, damaged save | - | looked at; A goes on to the title, but without the cartridge it stays on the notice |
 | Options, in the title and in the pause | by pad, looked at | the same after the console off and on |
-| Spell book, telekinesis, gold, scrolls, sections, whom the pad points at and pause by the pad (`tests/play/actions.sh`, `drive-actions.sh`) | 53 checks | the same, and the three books' pictures |
+| Spell book, telekinesis, gold, scrolls, sections, whom the pad points at, the blow that looks for nobody and pause by the pad (`tests/play/actions.sh`, `drive-actions.sh`) | 61 checks | the same, and the three books' pictures |
 | The map over the game (`tests/ui/chart_check.h`, `ui_pc`'s command `chart 120`) | town and both levels, a screen that goes round while the level is seen: dot by dot the original's, at its place | looked at: town, level 2, a walk, the inventory, the pause |
 | Talking to everybody in town, from every tile up to four steps away, with A and B, as the game begins and after the dungeon (`tests/play/talk.sh`) | 1,560 talks, and 152 from behind a wall or a fence | from five steps with B, and with A after the console was turned off and on (`drive-talk.sh`) |
+| The title with the cartridge's copies at a console's pace, 16 cycles a long word (a copy of chevoz with that figure; its own charges 2): 710 fields from the title to OPTIONS and out | - | 1.0.1: the logo missing one field in six, 149 fields that differ from both beside them. In parts: 4, flames and the fade; the same at 22 cycles. The logo moves every 4 fields in both emulators |
 | Spanish | five recorded games, the same sums; every window and shop, a speech | title, notices, shop, windows and pause looked at |
 
 The shareware has no quests and nobody talks in it, so the speeches are seen on the PC alone. The disc also boots to the title in Mednafen

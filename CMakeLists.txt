@@ -154,7 +154,7 @@ foreach(_file ${_play_made})
 	list(APPEND _play_made_names ${_name})
 endforeach()
 # The disc's own header (IP.BIN): the version is of the form Vn.nnn there.
-set(PLAY_VERSION V1.001 CACHE STRING "The played disc's version")
+set(PLAY_VERSION V1.002 CACHE STRING "The played disc's version")
 set(PLAY_DATE 20270101 CACHE STRING "The day of that version")
 saturn_add_disc(play
 	SOURCES ${_play_sources} logic/base.cpp logic/play.cpp logic/kept.cpp logic/choices.cpp logic/sounds.cpp game/sound.c logic/pad.cpp logic/store.cpp logic/noscreen.cpp logic/assets.cpp logic/language.cpp logic/inflate.cpp

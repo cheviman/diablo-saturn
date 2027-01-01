@@ -159,3 +159,24 @@ void FindMeleeTarget()
 	if (near.monster != -1)
 		pcursmonst = TargetChoose(aim, near, aimed, 0);
 }
+
+/* With no target looked for (logic/pad.h's TargetSought), whom a blow would find: who is on the next tile, or with a bow the first one the way
+ * the arrow goes. */
+int BlowFinds()
+{
+	const Direction way = TargetAimGet().direction;
+	const int reach = MyPlayer->UsesRangedWeapon() ? TargetReach : 1;
+	Point at = MyPlayer->position.future;
+
+	for (int step = 0; step < reach; step++) {
+		at += way;
+		if (!InDungeonBounds(at))
+			break;
+		const int monster = std::abs(dMonster[at.x][at.y]) - 1;
+		if (monster >= 0 && CanTargetMonster(Monsters[monster]))
+			return monster;
+		if (TileHasAny(at, TileProperties::BlockMissile))
+			break;
+	}
+	return -1;
+}

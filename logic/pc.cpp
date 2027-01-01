@@ -21,6 +21,7 @@
 #include <unistd.h>
 
 #include "language.h"
+#include "choices.h"
 #include "platform.h"
 
 #ifdef PLAY_LEVEL
@@ -67,8 +68,8 @@ bool platform_spanish() { return getenv("SPANISH") != nullptr; }
 /* A recorded game has the buttons as the logic got them. */
 void platform_pad_map(const uint8_t *) { }
 void platform_pad_plain(bool) { }
-/* The games recorded before there were any had none of them. */
-static unsigned helps_off = 0xFF;
+/* The games recorded before there were any had none of them, and their attack looked for its target. */
+static unsigned helps_off = 0xFF & ~HELP_TARGET;
 uint8_t platform_helps_off(uint8_t) { return static_cast<uint8_t>(helps_off); }
 uint8_t *platform_scratch(uint32_t size)
 {

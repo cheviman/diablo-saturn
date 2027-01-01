@@ -1,9 +1,9 @@
 /**
  *    Name:         pad.h
  *    Description:  The Saturn's pad as the game's controls ask for it (patched-play/controls/plrctrls.cpp).
- *    Version:      0.2.0
+ *    Version:      0.3.0
  *    Created:      26-12-2026
- *    Modified:     01-01-2027 (0.2.0: MapOver)
+ *    Modified:     01-01-2027 (0.2.0: MapOver; 0.3.0: TargetSought)
  *    Author:       Sebastian Toyos
  */
 #pragma once
@@ -33,6 +33,10 @@ enum pause_choice : uint8_t {
 	PauseCount
 };
 extern pause_choice PauseChoice;
+
+/* The attack looks for a monster and goes up to it, as the original's with a pad. Without it the button is a blow, to where the pad points or
+ * the hero faces, whoever is there (https://github.com/cheviman/diablo-saturn/issues/14). The player chooses (logic/choices.cpp). */
+extern bool TargetSought;
 
 /* The hero hits where they are, without a step. */
 bool PadStandGround();

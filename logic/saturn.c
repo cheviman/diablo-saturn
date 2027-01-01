@@ -421,6 +421,10 @@ platform_pad_plain(bool plain)
 uint8_t
 platform_helps_off(uint8_t off)
 {
+	/* A recorded game's pad was pressed with the target looked for. */
+	if (_pads != NULL) {
+		off &= (uint8_t)~HELP_TARGET;
+	}
 	printf("helps off %x\n", off);
 	return off;
 }

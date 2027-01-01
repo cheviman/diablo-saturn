@@ -1,4 +1,4 @@
-DIABLO ON THE SEGA SATURN, 1.0.1-shareware
+DIABLO ON THE SEGA SATURN, 1.0.2-shareware
 ==========================================
 
 (En español más abajo.)
@@ -34,8 +34,9 @@ The disc has Blizzard's data in it: it is yours alone, don't share it.
 
 The pad (OPTIONS changes all but the directions and START)
   Directions         walk; move in the windows
-  A                  hit, talk, use what is in front; in a shop, take the line.
-                     With a direction, hit the one that is that way
+  A                  hit, where you press or the hero faces; talk; in a shop,
+                     take the line. With "Find the target by itself" on, in
+                     OPTIONS, go for a monster and hit it
   B                  open doors and chests, pick up, talk; in a shop, go back
   C                  cast the chosen spell
   X / Y              drink a life / mana potion from the belt
@@ -54,7 +55,7 @@ of DevilutionX; its team doesn't support it.
 Project: https://github.com/cheviman/diablo-saturn
 
 
-DIABLO EN LA SEGA SATURN, 1.0.1-shareware
+DIABLO EN LA SEGA SATURN, 1.0.2-shareware
 =========================================
 
 El shareware de Diablo en la Sega Saturn: la lógica de DevilutionX sobre
@@ -91,8 +92,9 @@ El disco lleva los datos de Blizzard: es solo tuyo, no lo compartas.
 
 El pad (OPTIONS cambia todo menos las direcciones y START)
   Direcciones         caminar; moverse en las ventanas
-  A                   pegar, hablar, usar lo de adelante; en una tienda, elegir.
-                      Con una dirección, pegarle al que está para ese lado
+  A                   pegar, para donde apretás o mira el héroe; hablar; en una
+                      tienda, elegir. Con "Buscar el blanco solo" puesto, en
+                      OPTIONS, ir hasta un monstruo y pegarle
   B                   abrir puertas y cofres, levantar, hablar; en una tienda,
                       volver
   C                   lanzar el hechizo elegido

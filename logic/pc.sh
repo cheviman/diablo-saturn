@@ -31,8 +31,9 @@ sources() {
 	for name in $MAIN logic/base.cpp logic/assets.cpp logic/pc.cpp logic/language.cpp logic/inflate.cpp logic/stubs.cpp; do echo "$name"; done
 }
 sources | sort -u |
-	xargs -P 10 -I{} sh -c 'o=$OUT/$(echo {} | tr / _).o; [ "$o" -nt "{}" ] || nice g++ $FLAGS -c {} -o $o || echo "FAILED {}"' 2>&1 | grep -E "FAILED|error" | head -20
-# Only the objects of the sources of now.
+	xargs -P 10 -I{} sh -c 'o=$OUT/$(echo {} | tr / _).o; [ "$o" -nt "{}" ] || nice g++ $FLAGS -c {} -o $o || { rm -f $o; echo "FAILED {}"; }' 2>&1 | grep -E "FAILED|error" | head -20
+# Only the objects of the sources of now, and no program of before if one of them has an error.
+rm -f "$OUT/${EXE:-logic_pc}"
 g++ $EXTRA -no-pie -Wl,--gc-sections -Wl,--no-demangle $(sources | tr / _ | sed "s|^|$OUT/|; s|$|.o|") -o "$OUT/${EXE:-logic_pc}" 2> "$OUT/link.txt"
 grep -o "undefined reference to .*" "$OUT/link.txt" | sort | uniq -c | sort -rn > "$OUT/undefined.txt"
 wc -l < "$OUT/undefined.txt"

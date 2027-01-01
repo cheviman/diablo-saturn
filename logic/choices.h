@@ -2,8 +2,9 @@
  *    Name:         choices.h
  *    Description:  What the player chooses for every game: the language, the volumes and what each button does (options.h is DevilutionX's own).
  *                  The title (game/title.c) and the pause (game/ui.cpp) show the same pages, each in its way.
- *    Version:      0.1.0
+ *    Version:      0.2.0
  *    Created:      27-12-2026
+ *    Modified:     01-01-2027 (0.2.0: the target that is looked for)
  *    Author:       Sebastian Toyos
  */
 #pragma once
@@ -17,9 +18,13 @@ extern "C" {
 
 #define OPTIONS_ROWS	10	/* a page's most */
 
-/* What the game does by itself, unless the player doesn't want it. */
+/* What the game does by itself, if the player wants it. */
 #define HELP_GOLD	1	/* the gold beside the hero is picked up */
 #define HELP_BELT	2	/* what is drunk from the belt comes from the pack while there is the same there */
+#define HELP_TARGET	4	/* the attack looks for a monster and goes up to it; without it, it is a blow to where the pad or the hero points */
+
+/* The ones that are off until the player puts them on. */
+#define HELPS_OFF_FIRST	HELP_TARGET
 
 typedef struct options_row {
 	const char *label;

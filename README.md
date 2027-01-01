@@ -77,7 +77,7 @@ These are the buttons as they come. OPTIONS changes all but the directions and S
 | Pad | What it does |
 |---|---|
 | Directions | walk; move in the windows |
-| A | hit, talk, use what is in front; in a shop, take the line. With a direction, hit the one that is that way |
+| A | hit, where you press or the hero faces; talk; in a shop, take the line |
 | B | open doors and chests, pick up, talk; in a shop, go back |
 | C | cast the chosen spell |
 | X / Y | drink a life / mana potion from the belt |
@@ -90,6 +90,9 @@ These are the buttons as they come. OPTIONS changes all but the directions and S
 | Z, in the character's window | the inventory beside it, both at once |
 | B, or Z in the inventory | close the window |
 | START | pause; after dying, back to town |
+
+With "Find the target by itself" on, in OPTIONS, A looks for a monster instead, the one that way first, and the hero walks up to it and hits it.
+It comes off. Spells always look for their target.
 
 ## What to expect
 
